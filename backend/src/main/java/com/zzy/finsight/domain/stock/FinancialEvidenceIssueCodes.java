@@ -12,6 +12,7 @@ public final class FinancialEvidenceIssueCodes {
     public static final String INVALID_FINANCIAL_RELATION = "INVALID_FINANCIAL_RELATION";
     public static final String LOW_QUALITY_CONTENT = "LOW_QUALITY_CONTENT";
     public static final String FUTURE_DATA = "FUTURE_DATA";
+    public static final String EVIDENCE_AFTER_AS_OF = "EVIDENCE_AFTER_AS_OF";
     public static final String SOURCE_CORROBORATING = "SOURCE_CORROBORATING";
     public static final String SOURCE_CONFLICT_REJECTED = "SOURCE_CONFLICT_REJECTED";
     public static final String EVIDENCE_CONFLICT = "EVIDENCE_CONFLICT";

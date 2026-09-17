@@ -138,6 +138,29 @@ class InvestmentReportWriterTest {
     }
 
     @Test
+    void rendersDebateRebuttalsInsideBullBearSection() {
+        FinancialSnapshot snapshot = etfSnapshot();
+        BullBearResearchResult research = new BullBearResearchResult(
+                List.of(new ResearchClaim(
+                        "BULL", "正向指标", "ETF涨跌幅为 2.15%，构成待验证的正向条件。", List.of("E2"), "MEDIUM"
+                )),
+                List.of(new ResearchClaim(
+                        "BEAR", "数据缺口", "单位净值尚未取得，折溢价无法复核。", List.of(), "LOW"
+                )),
+                "多空结论只用于证据复核，不构成投资建议。",
+                "COMPLETED",
+                List.of(new com.zzy.finsight.domain.stock.DebateRebuttal(
+                        "BEAR", "正向指标", "涨跌幅证据仅覆盖单日行情，缺少连续区间交叉验证。", List.of("E2")
+                )),
+                "COMPLETED"
+        );
+
+        String report = writer.write(snapshot, etfMetrics(), risk(snapshot), research, null);
+
+        assertThat(report).contains("辩论轮次", "空头反驳「正向指标」", "缺少连续区间交叉验证。[E2]");
+    }
+
+    @Test
     void marksInterimRoeAsUnannualizedAndAddsDeterministicCitations() {
         FinancialSnapshot snapshot = aShareSnapshot();
         List<FinancialMetricResult> metrics = List.of(
@@ -197,6 +220,30 @@ class InvestmentReportWriterTest {
                 "采用 TuShare Pro / AUTHORIZED_MARKET / 120",
                 "唯一最高优先级来源胜出"
         );
+    }
+
+    @Test
+    void includesPreviousConclusionReviewInDeterministicReportAndPrompt() {
+        AtomicReference<String> capturedPrompt = new AtomicReference<>();
+        InvestmentReportWriter llmWriter = new InvestmentReportWriter((prompt, modelType) -> {
+            capturedPrompt.set(prompt);
+            throw new IllegalStateException("测试环境未配置 LLM");
+        });
+        FinancialSnapshot snapshot = etfSnapshot();
+
+        String report = llmWriter.write(
+                "",
+                snapshot,
+                etfMetrics(),
+                risk(snapshot),
+                BullBearResearchResult.empty(),
+                null,
+                "结论：净值与规模数据存在缺口，优先补齐基金定期报告证据。"
+        );
+
+        assertThat(report).contains("上期研究结论摘要：结论：净值与规模数据存在缺口", "结论复盘");
+        assertThat(capturedPrompt.get())
+                .contains("上期研究结论摘要", "维持", "修正", "不得评价收益表现");
     }
 
     private FinancialSnapshot etfSnapshot() {

@@ -63,6 +63,42 @@ class SearchPublicEvidenceToolTest {
     }
 
     @Test
+    void enrichesEvidenceWithPublishDateSourceClassAndCredibilityScore() {
+        SearchService searchService = mock(SearchService.class);
+        TavilyExtractClient extractClient = mock(TavilyExtractClient.class);
+        SearchResult result = new SearchResult(
+                "tavily",
+                "财联社：贵州茅台经营公告",
+                "https://www.cls.cn/detail/600519",
+                "2026年8月20日，贵州茅台发布经营公告，说明报告期收入变化、渠道调整、成本变化与相关风险提示，内容可回到公告原文复核。"
+        );
+        when(searchService.search(anyString(), anyInt())).thenReturn(List.of(result));
+        when(extractClient.extract(any(), anyInt())).thenReturn(List.of());
+        SearchPublicEvidenceTool tool = new SearchPublicEvidenceTool(
+                searchService, extractClient, 3
+        );
+        ResearchRunRequest request = new ResearchRunRequest();
+        request.setTicker("600519");
+        request.setResearchQuestion("近期经营变化原因");
+        request.setAsOfDate(java.time.LocalDate.of(2026, 9, 1));
+        AgentState state = new AgentState();
+        state.setRequest(request);
+        state.setSubject(new StockSubject("600519", "SH", "600519.SH", "贵州茅台", "食品饮料"));
+
+        ToolResult toolResult = tool.execute(
+                ToolContext.from(7L, state),
+                new SearchPublicEvidenceArguments("")
+        );
+
+        assertThat(((ToolPayload.Evidence) toolResult.payload()).evidence()).singleElement()
+                .satisfies(item -> {
+                    assertThat(item.publishedAt()).isEqualTo(java.time.LocalDate.of(2026, 8, 20));
+                    assertThat(item.sourceClass()).isEqualTo("JOURNALISM");
+                    assertThat(item.confidence()).isEqualByComparingTo("0.70");
+                });
+    }
+
+    @Test
     void failsExplicitlyWhenSearchReturnsNoUsableEvidence() {
         SearchService searchService = mock(SearchService.class);
         TavilyExtractClient extractClient = mock(TavilyExtractClient.class);

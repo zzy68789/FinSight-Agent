@@ -29,6 +29,7 @@ import com.zzy.finsight.component.review.CitationReviewer;
 import com.zzy.finsight.component.review.FinancialComplianceReviewer;
 import com.zzy.finsight.component.review.FinancialEvaluator;
 import com.zzy.finsight.component.review.InvestmentReportWriter;
+import com.zzy.finsight.component.review.PreviousConclusionExtractor;
 import com.zzy.finsight.component.marketdata.FinancialEvidenceValidator;
 import com.zzy.finsight.domain.stock.CitationReviewResult;
 import com.zzy.finsight.domain.stock.FinancialComplianceReviewResult;
@@ -124,6 +125,7 @@ class ResearchAgentRuntimeTest {
                 new QualityGateDecisionEngine(),
                 mock(FinancialReportFingerprinter.class),
                 mock(ReportService.class),
+                new PreviousConclusionExtractor(),
                 toolExecutor
         );
         AgentState state = state();
@@ -214,6 +216,7 @@ class ResearchAgentRuntimeTest {
                 new QualityGateDecisionEngine(),
                 mock(FinancialReportFingerprinter.class),
                 mock(ReportService.class),
+                new PreviousConclusionExtractor(),
                 toolExecutor
         );
         AgentState state = state();
@@ -318,6 +321,7 @@ class ResearchAgentRuntimeTest {
                 new QualityGateDecisionEngine(),
                 mock(FinancialReportFingerprinter.class),
                 mock(ReportService.class),
+                new PreviousConclusionExtractor(),
                 toolExecutor
         );
 
@@ -387,7 +391,7 @@ class ResearchAgentRuntimeTest {
         when(taskMapper.updateAgentProgress(
                 anyLong(), anyString(), anyInt(), anyInt(), anyString(), any()
         )).thenReturn(true);
-        when(reportWriter.write(anyString(), any(), any(), any(), any(), any()))
+        when(reportWriter.write(anyString(), any(), any(), any(), any(), any(), anyString()))
                 .thenReturn("# 测试报告\n\n仅作研究辅助，不构成投资建议");
         when(citationReviewer.review(anyString(), any(), any())).thenReturn(CitationReviewResult.pass());
         when(complianceReviewer.review(anyString(), any())).thenReturn(
@@ -421,6 +425,7 @@ class ResearchAgentRuntimeTest {
                 new QualityGateDecisionEngine(),
                 fingerprinter,
                 reportService,
+                new PreviousConclusionExtractor(),
                 toolExecutor
         );
         AgentState state = readyState(policyGuard);
@@ -504,7 +509,7 @@ class ResearchAgentRuntimeTest {
         when(taskMapper.updateAgentProgress(
                 anyLong(), anyString(), anyInt(), anyInt(), anyString(), any()
         )).thenReturn(true);
-        when(reportWriter.write(anyString(), any(), any(), any(), any(), any()))
+        when(reportWriter.write(anyString(), any(), any(), any(), any(), any(), anyString()))
                 .thenReturn("# 测试报告\n\n仅作研究辅助，不构成投资建议");
         when(citationReviewer.review(anyString(), any(), any())).thenReturn(
                 CitationReviewResult.fail("EVIDENCE_CONFLICT: 同一指标存在来源冲突"),
@@ -545,6 +550,7 @@ class ResearchAgentRuntimeTest {
                 new QualityGateDecisionEngine(),
                 fingerprinter,
                 reportService,
+                new PreviousConclusionExtractor(),
                 toolExecutor
         );
         AgentState state = readyState(policyGuard);
@@ -589,7 +595,7 @@ class ResearchAgentRuntimeTest {
         assertThat(recoveryInvocation.get()).isNotNull();
         assertThat(recoveryInvocation.get().arguments().get("query"))
                 .isNotEqualTo(originalSearch.arguments().get("query"));
-        verify(reportWriter, times(2)).write(anyString(), any(), any(), any(), any(), any());
+        verify(reportWriter, times(2)).write(anyString(), any(), any(), any(), any(), any(), anyString());
     }
 
     private PlannerOutput<AgentAction> toolAction(String query) {

@@ -25,6 +25,7 @@ import com.zzy.finsight.component.review.CitationReviewer;
 import com.zzy.finsight.component.review.FinancialComplianceReviewer;
 import com.zzy.finsight.component.review.FinancialEvaluator;
 import com.zzy.finsight.component.review.InvestmentReportWriter;
+import com.zzy.finsight.component.review.PreviousConclusionExtractor;
 import com.zzy.finsight.domain.ReusableReportRecord;
 import com.zzy.finsight.domain.stock.BullBearResearchResult;
 import com.zzy.finsight.domain.stock.CitationReviewResult;
@@ -73,6 +74,7 @@ public class ResearchAgentRuntime {
     private final QualityGateDecisionEngine qualityGateDecisionEngine;
     private final FinancialReportFingerprinter fingerprinter;
     private final ReportService reportService;
+    private final PreviousConclusionExtractor previousConclusionExtractor;
     private final ExecutorService toolExecutor;
 
     public ResearchAgentRuntime(
@@ -93,6 +95,7 @@ public class ResearchAgentRuntime {
             QualityGateDecisionEngine qualityGateDecisionEngine,
             FinancialReportFingerprinter fingerprinter,
             ReportService reportService,
+            PreviousConclusionExtractor previousConclusionExtractor,
             @Qualifier("financialProviderExecutor") ExecutorService toolExecutor
     ) {
         this.planner = planner;
@@ -112,6 +115,7 @@ public class ResearchAgentRuntime {
         this.qualityGateDecisionEngine = qualityGateDecisionEngine;
         this.fingerprinter = fingerprinter;
         this.reportService = reportService;
+        this.previousConclusionExtractor = previousConclusionExtractor;
         this.toolExecutor = toolExecutor;
     }
 
@@ -483,6 +487,7 @@ public class ResearchAgentRuntime {
         }
 
         CitationReviewResult previousReview = writerFeedback(state);
+        String previousConclusion = previousConclusion(ownerId, state);
         for (int attempt = 1; attempt <= budget.maxReportRewrites() + 1; attempt++) {
             BullBearResearchResult cases = state.getBullBearResearch() == null
                     ? BullBearResearchResult.empty() : state.getBullBearResearch();
@@ -492,7 +497,8 @@ public class ResearchAgentRuntime {
                     state.getMetrics(),
                     state.getRiskAssessment(),
                     cases,
-                    previousReview
+                    previousReview,
+                    previousConclusion
             );
             state.setFinalReport(report);
             state.setReportRewriteCount(Math.max(0, attempt - 1));
@@ -573,6 +579,14 @@ public class ResearchAgentRuntime {
         state.setEvaluation(review.evaluation());
         state.setQualityGateDecision(review.decision());
         state.setLastReviewReason(review.reason());
+    }
+
+    /** 查询同一研究线程最新已通过报告的结论摘要，供本期报告输出维持或修正的复盘。 */
+    private String previousConclusion(long ownerId, AgentState state) {
+        return reportService.findLatestThreadPassReport(ownerId, state.getThreadId(), state.getTaskId())
+                .map(record -> previousConclusionExtractor.extract(record.content()))
+                .filter(summary -> !summary.isBlank())
+                .orElse("");
     }
 
     private CitationReviewResult writerFeedback(AgentState state) {

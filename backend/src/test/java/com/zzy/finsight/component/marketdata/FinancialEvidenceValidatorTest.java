@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -215,13 +216,90 @@ class FinancialEvidenceValidatorTest {
         ))).isEqualTo(80);
     }
 
+    @Test
+    void marksPublicEvidencePublishedAfterCutoff() {
+        FinancialEvidenceItem afterCutoff = publicEvidenceWithDate(
+                "https://www.cls.cn/detail/future", LocalDate.of(2026, 9, 10));
+        FinancialEvidenceItem beforeCutoff = publicEvidenceWithDate(
+                "https://www.cls.cn/detail/past", LocalDate.of(2026, 8, 20));
+
+        FinancialSnapshot validated = validator.validate(
+                snapshot("2026-09-01", List.of(afterCutoff, beforeCutoff)));
+
+        assertThat(validated.evidenceItems()).extracting(FinancialEvidenceItem::issueCode)
+                .containsExactly(FinancialEvidenceIssueCodes.EVIDENCE_AFTER_AS_OF, "");
+        assertThat(validated.evidenceItems().get(1).effective()).isTrue();
+    }
+
+    @Test
+    void prefersNewerPublishedAtWithinSameSourcePriority() {
+        FinancialEvidenceItem older = datedEvidence(
+                "来源旧", LocalDate.of(2026, 7, 1), "100");
+        FinancialEvidenceItem newer = datedEvidence(
+                "来源新", LocalDate.of(2026, 8, 1), "100.4");
+
+        FinancialSnapshot validated = validator.validate(snapshot(List.of(older, newer)));
+
+        assertThat(validated.evidenceArbitrations()).singleElement().satisfies(arbitration -> {
+            assertThat(arbitration.status()).isEqualTo(FinancialEvidenceArbitration.Status.CONSISTENT);
+            assertThat(arbitration.selectedSourceName()).isEqualTo("来源新");
+        });
+    }
+
     private FinancialSnapshot snapshot(List<FinancialEvidenceItem> items) {
+        return snapshot("latest", items);
+    }
+
+    private FinancialSnapshot snapshot(String reportPeriod, List<FinancialEvidenceItem> items) {
         return new FinancialSnapshot(
                 new StockSubject("600519", "SH", "600519.SH", "贵州茅台", "食品饮料"),
-                "latest",
+                reportPeriod,
                 "hybrid",
                 items,
                 LocalDateTime.of(2026, 7, 13, 20, 0)
+        );
+    }
+
+    private FinancialEvidenceItem publicEvidenceWithDate(String url, LocalDate publishedAt) {
+        return new FinancialEvidenceItem(
+                "PUBLIC_MARKET",
+                "公开网页",
+                url,
+                null,
+                "latest",
+                "NEWS_SUMMARY",
+                null,
+                null,
+                "公司发布经营公告，正文说明报告期收入变化、渠道调整、现金流影响及相关风险，内容可回到公告原文复核，并列明公告日期、适用范围和后续信息披露安排。",
+                new BigDecimal("0.70"),
+                LocalDateTime.of(2026, 7, 13, 20, 0),
+                "",
+                "",
+                "",
+                "JOURNALISM",
+                publishedAt
+        );
+    }
+
+    private FinancialEvidenceItem datedEvidence(String sourceName, LocalDate publishedAt, String value) {
+        BigDecimal number = new BigDecimal(value);
+        return new FinancialEvidenceItem(
+                "UPLOADED_REPORT",
+                sourceName,
+                "https://upload.example.com/report",
+                null,
+                "20260331",
+                FinancialMetricInputNames.OPERATING_REVENUE,
+                number,
+                number,
+                "营业收入=" + value,
+                new BigDecimal("0.90"),
+                LocalDateTime.of(2026, 7, 13, 20, 0),
+                "",
+                "",
+                "",
+                "",
+                publishedAt
         );
     }
 

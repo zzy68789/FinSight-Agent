@@ -1,6 +1,7 @@
 package com.zzy.finsight.service.impl;
 
 import com.zzy.finsight.mapper.ReportMapper;
+import com.zzy.finsight.domain.ReportRecord;
 import com.zzy.finsight.domain.ReusableReportRecord;
 import com.zzy.finsight.service.ReportService;
 import org.springframework.stereotype.Service;
@@ -20,5 +21,15 @@ public class ReportServiceImpl implements ReportService {
 
     public Optional<ReusableReportRecord> findReusable(long ownerId, String generationContextHash) {
         return reportMapper.findReusable(ownerId, generationContextHash);
+    }
+
+    @Override
+    public Optional<ReportRecord> findLatestThreadPassReport(long ownerId, String threadId, long excludeTaskId) {
+        if (threadId == null || threadId.isBlank()) {
+            return Optional.empty();
+        }
+        return reportMapper.findReportsByThread(ownerId, threadId).stream()
+                .filter(record -> record.taskId() == null || record.taskId() != excludeTaskId)
+                .findFirst();
     }
 }

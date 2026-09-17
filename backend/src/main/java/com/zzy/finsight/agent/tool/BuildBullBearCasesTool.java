@@ -53,8 +53,9 @@ public class BuildBullBearCasesTool implements ResearchTool<NoToolArguments> {
                 context.riskAssessment()
         );
         return ToolResult.success(
-                "已形成 %d 条正向条件和 %d 条风险条件".formatted(
-                        result.bullCases().size(), result.bearCases().size()
+                "已形成 %d 条正向条件和 %d 条风险条件，辩论反驳 %d 条（%s）".formatted(
+                        result.bullCases().size(), result.bearCases().size(),
+                        result.debate().size(), result.debateStatus()
                 ),
                 new ToolPayload.BullBear(result, BullBearCaseBuilder.POLICY_VERSION)
         );

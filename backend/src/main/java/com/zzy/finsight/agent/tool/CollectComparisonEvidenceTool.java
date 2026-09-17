@@ -177,6 +177,7 @@ public class CollectComparisonEvidenceTool implements ResearchTool<NoToolArgumen
         );
     }
 
+    /** 为可比证券证据补充归属标识，保留来源分类与发布时间等元数据。 */
     private FinancialEvidenceItem tag(FinancialEvidenceItem item, String subjectCode, String snapshotId) {
         return new FinancialEvidenceItem(
                 item.sourceType(),
@@ -192,7 +193,9 @@ public class CollectComparisonEvidenceTool implements ResearchTool<NoToolArgumen
                 item.asOf(),
                 item.issueCode(),
                 subjectCode,
-                snapshotId
+                snapshotId,
+                item.sourceClass(),
+                item.publishedAt()
         );
     }
 

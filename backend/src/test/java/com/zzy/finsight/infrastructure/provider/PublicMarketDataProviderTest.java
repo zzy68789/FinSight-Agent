@@ -46,7 +46,9 @@ class PublicMarketDataProviderTest {
         assertThat(items).singleElement().satisfies(item -> {
             assertThat(item.reportPeriod()).isEqualTo("latest");
             assertThat(item.excerpt()).contains("公告正文");
-            assertThat(item.confidence()).isEqualByComparingTo("0.80");
+            assertThat(item.sourceClass()).isEqualTo("OFFICIAL");
+            assertThat(item.publishedAt()).isNull();
+            assertThat(item.confidence()).isEqualByComparingTo("0.95");
         });
     }
 }

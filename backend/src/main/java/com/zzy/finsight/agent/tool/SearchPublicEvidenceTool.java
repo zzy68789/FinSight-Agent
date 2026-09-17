@@ -1,14 +1,19 @@
 package com.zzy.finsight.agent.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zzy.finsight.component.marketdata.EvidenceCredibilityScorer;
+import com.zzy.finsight.component.marketdata.EvidencePublishDateParser;
+import com.zzy.finsight.component.marketdata.FinancialEvidenceSourcePriorityPolicy;
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.search.SearchResult;
 import com.zzy.finsight.search.SearchService;
 import com.zzy.finsight.search.TavilyExtractClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,18 +27,41 @@ import java.util.Map;
 public class SearchPublicEvidenceTool implements ResearchTool<SearchPublicEvidenceArguments> {
     private static final int SEARCH_LIMIT = 5;
     private static final int MAX_EXCERPT_LENGTH = 1200;
+    private static final BigDecimal FULL_CONTENT_BONUS = new BigDecimal("0.05");
     private final SearchService searchService;
     private final TavilyExtractClient extractClient;
+    private final EvidencePublishDateParser publishDateParser;
+    private final EvidenceCredibilityScorer credibilityScorer;
     private final int extractMaxUrls;
 
+    @Autowired
     public SearchPublicEvidenceTool(
             SearchService searchService,
             TavilyExtractClient extractClient,
+            EvidencePublishDateParser publishDateParser,
+            EvidenceCredibilityScorer credibilityScorer,
             @Value("${finsight.tavily.extract-max-urls:3}") int extractMaxUrls
     ) {
         this.searchService = searchService;
         this.extractClient = extractClient;
+        this.publishDateParser = publishDateParser;
+        this.credibilityScorer = credibilityScorer;
         this.extractMaxUrls = Math.max(1, extractMaxUrls);
+    }
+
+    /** 便于单元测试直接注入检索与提取依赖的构造方式。 */
+    public SearchPublicEvidenceTool(
+            SearchService searchService,
+            TavilyExtractClient extractClient,
+            int extractMaxUrls
+    ) {
+        this(
+                searchService,
+                extractClient,
+                new EvidencePublishDateParser(),
+                new EvidenceCredibilityScorer(new FinancialEvidenceSourcePriorityPolicy()),
+                extractMaxUrls
+        );
     }
 
     @Override
@@ -107,7 +135,7 @@ public class SearchPublicEvidenceTool implements ResearchTool<SearchPublicEviden
         List<SearchResult> extracted = extractClient.extract(candidates, extractMaxUrls);
         List<SearchResult> results = preferExtracted(candidates, extracted);
         List<FinancialEvidenceItem> evidence = results.stream()
-                .map(result -> toEvidence(result, context.request().asOfDate().toString()))
+                .map(result -> toEvidence(result, context.request().asOfDate()))
                 .toList();
         if (evidence.isEmpty()) {
             return ToolResult.failure("未检索到可用公开证据", "DATA_MISSING", true);
@@ -149,20 +177,49 @@ public class SearchPublicEvidenceTool implements ResearchTool<SearchPublicEviden
         return List.copyOf(merged);
     }
 
-    private FinancialEvidenceItem toEvidence(SearchResult result, String reportPeriod) {
+    /** 生成带来源分类、发布时间和确定性可信度评分的公开网页证据。 */
+    private FinancialEvidenceItem toEvidence(SearchResult result, LocalDate asOfDate) {
+        LocalDate publishedAt = publishDateParser.parse(result.title(), result.content());
+        FinancialEvidenceItem draft = new FinancialEvidenceItem(
+                "PUBLIC_RESEARCH",
+                result.title(),
+                result.url(),
+                null,
+                asOfDate.toString(),
+                "RESEARCH_QUESTION_EVIDENCE",
+                null,
+                null,
+                trim(result.content()),
+                null,
+                LocalDateTime.now(),
+                "",
+                "",
+                "",
+                "",
+                publishedAt
+        );
+        EvidenceCredibilityScorer.Credibility credibility = credibilityScorer.score(draft, asOfDate);
+        BigDecimal confidence = credibility.score();
+        if ("tavily-extract".equals(result.source())) {
+            confidence = confidence.add(FULL_CONTENT_BONUS).min(BigDecimal.ONE);
+        }
         return new FinancialEvidenceItem(
                 "PUBLIC_RESEARCH",
                 result.title(),
                 result.url(),
                 null,
-                reportPeriod,
+                asOfDate.toString(),
                 "RESEARCH_QUESTION_EVIDENCE",
                 null,
                 null,
                 trim(result.content()),
-                "tavily-extract".equals(result.source()) ? new BigDecimal("0.80") : new BigDecimal("0.60"),
+                confidence,
                 LocalDateTime.now(),
-                ""
+                "",
+                "",
+                "",
+                credibility.sourceClass(),
+                publishedAt
         );
     }
 

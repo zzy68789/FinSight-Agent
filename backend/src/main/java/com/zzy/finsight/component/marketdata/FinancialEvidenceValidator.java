@@ -27,23 +27,32 @@ public class FinancialEvidenceValidator {
 
     private final Clock clock;
     private final FinancialEvidenceConflictResolver conflictResolver;
+    private final EvidencePublishDateParser publishDateParser;
 
     public FinancialEvidenceValidator() {
-        this(Clock.systemDefaultZone(), new FinancialEvidenceConflictResolver());
+        this(Clock.systemDefaultZone(), new FinancialEvidenceConflictResolver(), new EvidencePublishDateParser());
     }
 
     @Autowired
-    public FinancialEvidenceValidator(FinancialEvidenceConflictResolver conflictResolver) {
-        this(Clock.systemDefaultZone(), conflictResolver);
+    public FinancialEvidenceValidator(
+            FinancialEvidenceConflictResolver conflictResolver,
+            EvidencePublishDateParser publishDateParser
+    ) {
+        this(Clock.systemDefaultZone(), conflictResolver, publishDateParser);
     }
 
     FinancialEvidenceValidator(Clock clock) {
-        this(clock, new FinancialEvidenceConflictResolver());
+        this(clock, new FinancialEvidenceConflictResolver(), new EvidencePublishDateParser());
     }
 
-    FinancialEvidenceValidator(Clock clock, FinancialEvidenceConflictResolver conflictResolver) {
+    FinancialEvidenceValidator(
+            Clock clock,
+            FinancialEvidenceConflictResolver conflictResolver,
+            EvidencePublishDateParser publishDateParser
+    ) {
         this.clock = clock;
         this.conflictResolver = conflictResolver;
+        this.publishDateParser = publishDateParser;
     }
 
     /** 返回写入问题编码后的不可变金融快照。 */
@@ -52,7 +61,7 @@ public class FinancialEvidenceValidator {
             throw new IllegalArgumentException("金融快照不能为空");
         }
         List<FinancialEvidenceItem> items = conflictResolver.clearPreviousDecisions(snapshot.evidenceItems());
-        items = markBasicIssues(items);
+        items = markBasicIssues(items, publishDateParser.parsePeriod(snapshot.reportPeriod()));
         items = markPriorPeriodMismatch(items);
         items = markInvalidFinancialRelation(items);
         FinancialEvidenceConflictResolver.Resolution resolution = conflictResolver.resolve(items);
@@ -71,8 +80,11 @@ public class FinancialEvidenceValidator {
         );
     }
 
-    /** 标记重复、未来报告期和明显无效的网页摘要。 */
-    private List<FinancialEvidenceItem> markBasicIssues(List<FinancialEvidenceItem> sourceItems) {
+    /** 标记重复、未来报告期、晚于截止日期的公开内容和明显无效的网页摘要。 */
+    private List<FinancialEvidenceItem> markBasicIssues(
+            List<FinancialEvidenceItem> sourceItems,
+            LocalDate asOfDate
+    ) {
         List<FinancialEvidenceItem> items = new ArrayList<>();
         Set<String> evidenceKeys = new HashSet<>();
         for (FinancialEvidenceItem item : sourceItems) {
@@ -86,12 +98,24 @@ public class FinancialEvidenceValidator {
                 issueCode = FinancialEvidenceIssueCodes.DUPLICATE_PERIOD;
             } else if (isFuturePeriod(item.reportPeriod())) {
                 issueCode = FinancialEvidenceIssueCodes.FUTURE_DATA;
+            } else if (isPublicAfterAsOf(item, asOfDate)) {
+                issueCode = FinancialEvidenceIssueCodes.EVIDENCE_AFTER_AS_OF;
             } else if (isLowQualityNews(item)) {
                 issueCode = FinancialEvidenceIssueCodes.LOW_QUALITY_CONTENT;
             }
-            items.add(issueCode.isBlank() ? item : withIssue(item, issueCode));
+            items.add(issueCode.isBlank() ? item : item.withIssue(issueCode));
         }
         return List.copyOf(items);
+    }
+
+    /** 识别发布时间晚于研究截止日期的公开网页证据，防止前视偏差。 */
+    private boolean isPublicAfterAsOf(FinancialEvidenceItem item, LocalDate asOfDate) {
+        if (asOfDate == null || item.publishedAt() == null) {
+            return false;
+        }
+        String sourceType = safe(item.sourceType()).toUpperCase(Locale.ROOT);
+        return ("PUBLIC_MARKET".equals(sourceType) || "PUBLIC_RESEARCH".equals(sourceType))
+                && item.publishedAt().isAfter(asOfDate);
     }
 
     /** 标记没有与本期严格相差一年的营收同期证据。 */
@@ -114,7 +138,7 @@ public class FinancialEvidenceValidator {
             LocalDate currentDate = parsePeriod(current.orElseThrow().reportPeriod());
             LocalDate priorDate = parsePeriod(prior.reportPeriod());
             if (currentDate != null && priorDate != null && !currentDate.minusYears(1).equals(priorDate)) {
-                items.set(index, withIssue(prior, FinancialEvidenceIssueCodes.PRIOR_PERIOD_MISMATCH));
+                items.set(index, prior.withIssue(FinancialEvidenceIssueCodes.PRIOR_PERIOD_MISMATCH));
             }
         }
         return List.copyOf(items);
@@ -139,8 +163,8 @@ public class FinancialEvidenceValidator {
                     continue;
                 }
                 if (liabilities.normalizedValue().compareTo(assets.normalizedValue()) > 0) {
-                    items.set(liabilityIndex, withIssue(liabilities, FinancialEvidenceIssueCodes.INVALID_FINANCIAL_RELATION));
-                    items.set(assetIndex, withIssue(assets, FinancialEvidenceIssueCodes.INVALID_FINANCIAL_RELATION));
+                    items.set(liabilityIndex, liabilities.withIssue(FinancialEvidenceIssueCodes.INVALID_FINANCIAL_RELATION));
+                    items.set(assetIndex, assets.withIssue(FinancialEvidenceIssueCodes.INVALID_FINANCIAL_RELATION));
                 }
                 break;
             }
@@ -232,25 +256,6 @@ public class FinancialEvidenceValidator {
     private boolean sameSourceAndPeriod(FinancialEvidenceItem left, FinancialEvidenceItem right) {
         return sameSource(left, right)
                 && safe(left.reportPeriod()).equals(safe(right.reportPeriod()));
-    }
-
-    private FinancialEvidenceItem withIssue(FinancialEvidenceItem item, String issueCode) {
-        return new FinancialEvidenceItem(
-                item.sourceType(),
-                item.sourceName(),
-                item.url(),
-                item.pageNumber(),
-                item.reportPeriod(),
-                item.metricName(),
-                item.rawValue(),
-                item.normalizedValue(),
-                item.excerpt(),
-                item.confidence(),
-                item.asOf(),
-                issueCode,
-                item.subjectCode(),
-                item.comparisonSnapshotId()
-        );
     }
 
     private String safe(String value) {

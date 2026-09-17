@@ -40,7 +40,7 @@ public class FinancialEvidenceConflictResolver {
             return List.of();
         }
         return sourceItems.stream()
-                .map(item -> FinancialEvidenceIssueCodes.arbitration(item.issueCode()) ? withIssue(item, "") : item)
+                .map(item -> FinancialEvidenceIssueCodes.arbitration(item.issueCode()) ? item.withIssue("") : item)
                 .toList();
     }
 
@@ -88,7 +88,7 @@ public class FinancialEvidenceConflictResolver {
             String issueCode = corroborating
                     ? FinancialEvidenceIssueCodes.SOURCE_CORROBORATING
                     : FinancialEvidenceIssueCodes.SOURCE_CONFLICT_REJECTED;
-            items.set(candidate.index(), withIssue(candidate.item(), issueCode));
+            items.set(candidate.index(), candidate.item().withIssue(issueCode));
             candidates.add(candidate(
                     candidate.item(),
                     corroborating
@@ -114,7 +114,7 @@ public class FinancialEvidenceConflictResolver {
     ) {
         List<FinancialEvidenceArbitrationCandidate> candidates = new ArrayList<>();
         for (IndexedEvidence candidate : ranked) {
-            items.set(candidate.index(), withIssue(candidate.item(), FinancialEvidenceIssueCodes.EVIDENCE_CONFLICT));
+            items.set(candidate.index(), candidate.item().withIssue(FinancialEvidenceIssueCodes.EVIDENCE_CONFLICT));
             candidates.add(candidate(candidate.item(), FinancialEvidenceArbitrationCandidate.Decision.CONFLICT));
         }
         String reason = "最高来源优先级 " + highestPriority
@@ -165,12 +165,17 @@ public class FinancialEvidenceConflictResolver {
         return groups;
     }
 
+    /** 同优先级下依次按置信度、发布时间、采集时间排序，发布时间新的优先。 */
     private Comparator<IndexedEvidence> ranking() {
         return Comparator
                 .comparingInt((IndexedEvidence candidate) -> sourcePriorityPolicy.priority(candidate.item()))
                 .reversed()
                 .thenComparing(
                         candidate -> candidate.item().confidence(),
+                        Comparator.nullsLast(Comparator.reverseOrder())
+                )
+                .thenComparing(
+                        candidate -> candidate.item().publishedAt(),
                         Comparator.nullsLast(Comparator.reverseOrder())
                 )
                 .thenComparing(
@@ -210,25 +215,6 @@ public class FinancialEvidenceConflictResolver {
         String sourceName = item.sourceName() == null ? "" : item.sourceName().trim();
         return " " + sourceName + "（" + sourcePriorityPolicy.describe(item)
                 + "，优先级 " + priority + "）作为确定性输入";
-    }
-
-    private FinancialEvidenceItem withIssue(FinancialEvidenceItem item, String issueCode) {
-        return new FinancialEvidenceItem(
-                item.sourceType(),
-                item.sourceName(),
-                item.url(),
-                item.pageNumber(),
-                item.reportPeriod(),
-                item.metricName(),
-                item.rawValue(),
-                item.normalizedValue(),
-                item.excerpt(),
-                item.confidence(),
-                item.asOf(),
-                issueCode,
-                item.subjectCode(),
-                item.comparisonSnapshotId()
-        );
     }
 
     private boolean blank(String value) {

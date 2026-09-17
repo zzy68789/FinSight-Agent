@@ -58,7 +58,8 @@ public class FinancialEvidenceSourcePriorityPolicy {
         };
     }
 
-    private boolean isOfficialDisclosure(FinancialEvidenceItem item) {
+    /** 判断证据是否来自交易所、法定披露平台或监管机构。 */
+    public boolean isOfficialDisclosure(FinancialEvidenceItem item) {
         String host = host(item.url());
         if (item.url() != null && !item.url().isBlank()) {
             return !host.isBlank() && OFFICIAL_DISCLOSURE_DOMAINS.stream()

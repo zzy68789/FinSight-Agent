@@ -1,5 +1,8 @@
 package com.zzy.finsight.infrastructure.provider;
 
+import com.zzy.finsight.component.marketdata.EvidenceCredibilityScorer;
+import com.zzy.finsight.component.marketdata.EvidencePublishDateParser;
+import com.zzy.finsight.component.marketdata.FinancialEvidenceSourcePriorityPolicy;
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.domain.stock.StockSubject;
 
@@ -7,10 +10,12 @@ import com.zzy.finsight.domain.stock.StockSubject;
 import com.zzy.finsight.search.SearchResult;
 import com.zzy.finsight.search.SearchService;
 import com.zzy.finsight.search.TavilyExtractClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,18 +31,41 @@ import java.util.Map;
 public class PublicMarketDataProvider implements FinancialDataProvider {
     private static final int SEARCH_RESULT_LIMIT = 5;
     private static final int MAX_EXCERPT_LENGTH = 1200;
+    private static final BigDecimal FULL_CONTENT_BONUS = new BigDecimal("0.05");
     private final SearchService searchService;
     private final TavilyExtractClient extractClient;
+    private final EvidencePublishDateParser publishDateParser;
+    private final EvidenceCredibilityScorer credibilityScorer;
     private final int extractMaxUrls;
 
+    @Autowired
     public PublicMarketDataProvider(
             SearchService searchService,
             TavilyExtractClient extractClient,
+            EvidencePublishDateParser publishDateParser,
+            EvidenceCredibilityScorer credibilityScorer,
             @Value("${finsight.tavily.extract-max-urls:3}") int extractMaxUrls
     ) {
         this.searchService = searchService;
         this.extractClient = extractClient;
+        this.publishDateParser = publishDateParser;
+        this.credibilityScorer = credibilityScorer;
         this.extractMaxUrls = Math.max(1, extractMaxUrls);
+    }
+
+    /** 便于单元测试直接注入检索与提取依赖的构造方式。 */
+    public PublicMarketDataProvider(
+            SearchService searchService,
+            TavilyExtractClient extractClient,
+            int extractMaxUrls
+    ) {
+        this(
+                searchService,
+                extractClient,
+                new EvidencePublishDateParser(),
+                new EvidenceCredibilityScorer(new FinancialEvidenceSourcePriorityPolicy()),
+                extractMaxUrls
+        );
     }
 
     @Override
@@ -61,22 +89,7 @@ public class PublicMarketDataProvider implements FinancialDataProvider {
                 if ("fallback".equalsIgnoreCase(result.source())) {
                     continue;
                 }
-                items.add(new FinancialEvidenceItem(
-                        "PUBLIC_MARKET",
-                        result.title(),
-                        result.url(),
-                        null,
-                        "latest",
-                        "NEWS_SUMMARY",
-                        null,
-                        null,
-                        trim(result.content()),
-                        "tavily-extract".equals(result.source())
-                                ? new BigDecimal("0.80")
-                                : new BigDecimal("0.60"),
-                        LocalDateTime.now(),
-                        ""
-                ));
+                items.add(toEvidence(result));
             }
         } catch (RuntimeException ignored) {
             items.add(dataMissing(subject, reportPeriod, "PUBLIC_MARKET_ERROR"));
@@ -149,6 +162,52 @@ public class PublicMarketDataProvider implements FinancialDataProvider {
 
     private boolean usableSnippet(String content) {
         return content != null && content.replaceAll("\\s+", "").length() >= 60;
+    }
+
+    /** 生成带来源分类、发布时间和确定性可信度评分的公开行情证据。 */
+    private FinancialEvidenceItem toEvidence(SearchResult result) {
+        LocalDate publishedAt = publishDateParser.parse(result.title(), result.content());
+        FinancialEvidenceItem draft = new FinancialEvidenceItem(
+                "PUBLIC_MARKET",
+                result.title(),
+                result.url(),
+                null,
+                "latest",
+                "NEWS_SUMMARY",
+                null,
+                null,
+                trim(result.content()),
+                null,
+                LocalDateTime.now(),
+                "",
+                "",
+                "",
+                "",
+                publishedAt
+        );
+        EvidenceCredibilityScorer.Credibility credibility = credibilityScorer.score(draft, null);
+        BigDecimal confidence = credibility.score();
+        if ("tavily-extract".equals(result.source())) {
+            confidence = confidence.add(FULL_CONTENT_BONUS).min(BigDecimal.ONE);
+        }
+        return new FinancialEvidenceItem(
+                "PUBLIC_MARKET",
+                result.title(),
+                result.url(),
+                null,
+                "latest",
+                "NEWS_SUMMARY",
+                null,
+                null,
+                trim(result.content()),
+                confidence,
+                LocalDateTime.now(),
+                "",
+                "",
+                "",
+                credibility.sourceClass(),
+                publishedAt
+        );
     }
 
     private FinancialEvidenceItem dataMissing(StockSubject subject, String reportPeriod, String issueCode) {
