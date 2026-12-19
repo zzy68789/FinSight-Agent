@@ -9,6 +9,10 @@ public final class FinancialMetricInputNames {
     public static final String OPERATING_REVENUE_PRIOR = "OPERATING_REVENUE_PRIOR";
     public static final String GROSS_PROFIT = "GROSS_PROFIT";
     public static final String OPERATING_COST = "OPERATING_COST";
+    /** 指定年报的归母净利润比较列。 */
+    public static final String NET_PROFIT_PRIOR = "NET_PROFIT_PRIOR";
+    /** 指定年报的经营活动现金流量净额比较列。 */
+    public static final String OPERATING_CASH_FLOW_PRIOR = "OPERATING_CASH_FLOW_PRIOR";
     public static final String NET_PROFIT = "NET_PROFIT";
     public static final String BEGINNING_EQUITY = "BEGINNING_EQUITY";
     public static final String ENDING_EQUITY = "ENDING_EQUITY";

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; object-src 'none'"
+    />
+    <title>进程中断与恢复实录 · FinSight</title>
+    <link rel="icon" href="../../frontend/public/finsight.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="view.css" />
+    <script defer src="receipt.js"></script>
+    <script defer src="view.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bound bar">
+        <div class="brand">
+          <img src="../../frontend/public/finsight.svg" width="34" height="34" alt="" />FinSight<span
+            >工程实录</span
+          >
+        </div>
+        <div class="offline">本机实测 · 离线回放</div>
+      </div>
+    </header>
+    <main class="bound">
+      <div class="intro">
+        <div>
+          <h1>服务重启后，研究从哪一步继续？</h1>
+          <p id="environment">从隔离数据库加载已保存的事件。</p>
+        </div>
+        <a id="download" class="action" download="finsight-recovery.json" hidden
+          ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 15v5h16v-5" /></svg
+          >下载记录</a
+        >
+      </div>
+      <noscript>请启用 JavaScript 查看离线事件记录。</noscript>
+      <p role="alert" id="error" hidden>未能读取演练数据。请保留同目录下的 receipt.js。</p>
+      <div id="app" hidden>
+        <div class="work">
+          <nav aria-label="切换中断场景">
+            <h2>中断场景</h2>
+            <div id="choices"></div>
+          </nav>
+          <article aria-labelledby="scenario">
+            <div class="overview">
+              <div class="row">
+                <h2 id="scenario"></h2>
+                <strong id="outcome"></strong>
+              </div>
+              <p id="explain"></p>
+              <dl id="counts"></dl>
+            </div>
+            <section aria-labelledby="trace-title" class="trace">
+              <div class="row">
+                <h3 id="trace-title">持久化事件</h3>
+                <span id="tip">点选序号，或用左右方向键查看</span>
+              </div>
+              <div id="lanes" role="group" aria-label="按执行次数分组的事件" aria-describedby="tip"></div>
+            </section>
+            <section class="inspect" aria-labelledby="selected">
+              <div class="row">
+                <div class="selected-title">
+                  <span id="sequence"></span>
+                  <h3 id="selected"></h3>
+                </div>
+                <div class="row controls">
+                  <button id="previous" aria-label="上一个事件">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>
+                  </button>
+                  <button id="next" aria-label="下一个事件">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6" /></svg>
+                  </button>
+                </div>
+              </div>
+              <p id="event-text"></p>
+              <div id="meta"></div>
+            </section>
+            <details id="calls">
+              <summary>逐次核对工具调用 <span id="cost"></span></summary>
+              <ol id="journal"></ol>
+            </details>
+            <div class="sr" role="status" id="announce"></div>
+          </article>
+        </div>
+        <aside>
+          <h2>这次实测的边界</h2>
+          <p>
+            测试脚本在独立 MySQL 库里用读锁阻塞写入，只终止自己启动的 Java
+            进程。序号来自任务事件表，红色断点来自脚本的中断记录。选取事件不会重跑任务。
+          </p>
+          <p>
+            一次成功写入报告，仍可能多次请求上游。中断时无法确认外部调用有没有完成，因此已登记的尝试会消耗预算。这里用公开年报和本机规则执行，未测付费供应商的幂等性及生产容量。
+          </p>
+          <a href="../进程中断恢复.md">查看实验步骤与断言</a>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

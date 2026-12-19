@@ -1,135 +1,65 @@
 <template>
-  <transition name="slide-down">
-    <div
-      v-if="showWarning"
-      role="status"
-      aria-live="polite"
-      class="fixed left-1/2 top-20 z-50 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-lg"
-    >
-      <AlertTriangleIcon class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-      <span class="min-w-0 flex-1 text-sm font-medium leading-6">{{ warningMessage }}</span>
-      <button
-        type="button"
-        class="rounded-md p-1 text-amber-700 transition hover:bg-amber-100 hover:text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
-        aria-label="关闭提示"
-        @click="showWarning = false"
-      >
-        <XIcon class="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
-  </transition>
-
-  <div class="app-shell min-h-screen text-slate-950 selection:bg-blue-100 selection:text-blue-950">
-    <header class="app-header sticky top-0 z-40 border-b border-slate-800/80 shadow-sm shadow-slate-950/20 backdrop-blur">
-      <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        <div class="flex items-center gap-3">
-          <div class="brand-mark h-11 w-11 shrink-0 rounded-lg shadow-sm shadow-slate-950/30">
-            <img src="/finsight.svg" alt="" class="block h-full w-full" aria-hidden="true" />
-          </div>
-          <div>
-            <p class="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-200/90">A-share intelligence desk</p>
-            <h1 class="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              FinSight 深度研究助手
-            </h1>
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <nav v-if="authUser" class="workspace-nav flex rounded-lg border border-slate-700 bg-slate-900/80 p-1" aria-label="工作区">
-            <button
-              v-for="tab in workspaceTabs"
-              :key="tab.id"
-              type="button"
-              class="flex min-h-9 items-center gap-2 rounded-md px-3 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-2 focus:ring-offset-slate-950"
-              :class="activeWorkspace === tab.id ? 'bg-amber-200 text-slate-950 shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'"
-              @click="setWorkspace(tab.id)"
-            >
-              <component :is="tab.icon" class="h-4 w-4" aria-hidden="true" />
-              <span>{{ tab.label }}</span>
+  <div class="fs-shell">
+    <header class="fs-header">
+      <div class="fs-page fs-top">
+        <button class="fs-logo" @click="setWorkspace('filings')" aria-label="FinSight 财报核验首页">
+          <img src="/finsight.svg" width="33" height="33" alt="" />FinSight
+        </button>
+        <nav ref="nav" aria-label="工作区">
+          <button
+            v-for="tab in workspaceTabs"
+            :key="tab.id"
+            :aria-label="tab.label"
+            :aria-current="activeWorkspace === tab.id ? 'page' : undefined"
+            @click="setWorkspace(tab.id)"
+          >
+            <span class="nav-full">{{ tab.label }}</span><span class="nav-compact">{{ tab.short }}</span>
+          </button>
+        </nav>
+        <div class="user-menu">
+          <template v-if="authUser">
+            <span :title="authUser.username">{{ authUser.username }}</span>
+            <button @click="setWorkspace('settings')" title="设置" aria-label="设置">
+              <Settings2 :size="18" />
             </button>
-          </nav>
-
-          <div v-if="authUser" class="flex items-center gap-2">
-            <span class="rounded-md bg-slate-800 px-2.5 py-1 text-xs font-semibold text-blue-100">{{ authUser.username }}</span>
-            <button type="button" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white" @click="logout">
-              退出
-            </button>
-          </div>
+            <button @click="logout" title="退出登录" aria-label="退出登录"><LogOut :size="17" /></button>
+          </template>
+          <button v-else class="account-btn" :disabled="restoring" @click="account.open()">
+            <CircleUserRound :size="17" />登录
+          </button>
         </div>
       </div>
     </header>
+    <AccountDialog ref="account" @authenticated="authenticated" @cancel="pendingFiling = null" />
+    <div v-if="warning" class="fs-toast" role="status">
+      <AlertCircle :size="18" />{{ warning
+      }}<button class="fs-icon" aria-label="关闭提示" @click="warning = ''"><X :size="17" /></button>
+    </div>
 
-    <main v-if="!authUser" class="auth-stage mx-auto grid min-h-[calc(100vh-5rem)] max-w-7xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1.1fr_28rem] lg:px-8">
-      <section class="max-w-2xl">
-        <p class="text-sm font-semibold text-blue-700">FinSight 金融投研 Agent</p>
-        <h2 class="mt-3 font-display text-4xl font-semibold leading-tight text-slate-950 sm:text-5xl">
-          从证券代码到可信报告，收束到一条金融研究轨迹里。
-        </h2>
-        <p class="mt-5 max-w-xl text-base leading-7 text-slate-600">
-          输入 A股或 ETF 代码，FinSight 会完成数据快照、指标计算、证据检索、报告撰写与质量门控。
-        </p>
-        <div class="mt-8 grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="rounded-lg border border-slate-200 bg-white/80 p-4 shadow-sm">
-            <p class="font-mono text-xs font-semibold text-blue-700">01</p>
-            <p class="mt-2 text-sm font-semibold text-slate-950">证据输入</p>
-            <p class="mt-1 text-xs leading-5 text-slate-500">PDF 与联网资料统一进入任务上下文。</p>
-          </div>
-          <div class="rounded-lg border border-slate-200 bg-white/80 p-4 shadow-sm">
-            <p class="font-mono text-xs font-semibold text-blue-700">02</p>
-            <p class="mt-2 text-sm font-semibold text-slate-950">节点执行</p>
-            <p class="mt-1 text-xs leading-5 text-slate-500">每一步都有状态、日志和回放线索。</p>
-          </div>
-          <div class="rounded-lg border border-slate-200 bg-white/80 p-4 shadow-sm">
-            <p class="font-mono text-xs font-semibold text-blue-700">03</p>
-            <p class="mt-2 text-sm font-semibold text-slate-950">报告沉淀</p>
-            <p class="mt-1 text-xs leading-5 text-slate-500">报告、收藏、导出和证据回放保留在同一工作区。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="auth-card w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm shadow-slate-200/70">
-        <div class="h-1 bg-gradient-to-r from-amber-500 via-amber-300 to-blue-700"></div>
-        <div class="p-6">
-          <div class="mb-6">
-            <h2 class="text-lg font-semibold text-blue-950">{{ authMode === 'login' ? '登录工作区' : '创建账号' }}</h2>
-            <p class="mt-1 text-sm text-slate-500">登录后隔离研究任务、报告版本和管理权限。</p>
-          </div>
-
-          <div class="space-y-4">
-            <label class="block">
-              <span class="text-sm font-medium text-slate-700">用户名</span>
-              <input v-model="authForm.username" type="text" class="mt-1 min-h-10 w-full rounded-lg border border-blue-100 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
-            </label>
-            <label v-if="authMode === 'register'" class="block">
-              <span class="text-sm font-medium text-slate-700">邮箱</span>
-              <input v-model="authForm.email" type="email" class="mt-1 min-h-10 w-full rounded-lg border border-blue-100 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
-            </label>
-            <label class="block">
-              <span class="text-sm font-medium text-slate-700">密码</span>
-              <input v-model="authForm.password" type="password" class="mt-1 min-h-10 w-full rounded-lg border border-blue-100 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20" />
-            </label>
-          </div>
-
-          <p v-if="authError" class="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ authError }}</p>
-
-          <button type="button" class="mt-5 flex min-h-11 w-full items-center justify-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:bg-slate-300" :disabled="isAuthLoading" @click="submitAuth">
-            {{ isAuthLoading ? '处理中' : (authMode === 'login' ? '登录' : '注册') }}
-          </button>
-
-          <button type="button" class="mt-4 w-full text-center text-sm font-semibold text-blue-700 hover:text-blue-900" @click="authMode = authMode === 'login' ? 'register' : 'login'">
-            {{ authMode === 'login' ? '创建新账号' : '已有账号，去登录' }}
-          </button>
-        </div>
-      </section>
-    </main>
-
-    <KeepAlive v-else>
+    <KeepAlive :key="'filings-' + filingSession">
+      <FilingWorkspace
+        v-if="activeWorkspace === 'filings'"
+        @research="startFiling"
+        @share="triggerWarning"
+        @period="setPeriod"
+      />
+    </KeepAlive>
+    <KeepAlive :key="authUser?.userId || 'public'">
+      <ComparisonWorkspace
+        v-if="activeWorkspace === 'reconcile'"
+        :logged-in="Boolean(authUser)"
+        @login="account.open('reconcile')"
+      />
+    </KeepAlive>
+    <KeepAlive v-if="authUser" :key="authUser.userId">
       <ResearchWorkspace
         v-if="activeWorkspace === 'run'"
         :thread-id="activeThreadId"
-        @completed="handleResearchCompleted"
+        :preset="filingPreset"
+        @completed="dataRevision++"
         @warning="triggerWarning"
       />
+      <DocumentWorkspace v-else-if="activeWorkspace === 'document'" />
       <TaskWorkspace
         v-else-if="activeWorkspace === 'tasks'"
         :refresh-revision="dataRevision"
@@ -137,141 +67,135 @@
       />
       <ReportLibraryWorkspace
         v-else-if="activeWorkspace === 'reports'"
+        @removed="dataRevision++"
         :thread-id="activeThreadId"
         :refresh-revision="dataRevision"
         @thread-change="setActiveThread"
         @warning="triggerWarning"
       />
-      <AdminWorkspace
-        v-else-if="activeWorkspace === 'admin'"
-        @warning="triggerWarning"
-      />
-      <SettingsWorkspace v-else />
+      <AdminWorkspace v-else-if="activeWorkspace === 'admin'" @warning="triggerWarning" />
+      <SettingsWorkspace v-else-if="activeWorkspace === 'settings'" />
     </KeepAlive>
   </div>
 </template>
-
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import {
-  AlertTriangleIcon,
-  ClipboardListIcon,
-  HistoryIcon,
-  SendIcon,
-  SettingsIcon,
-  ShieldCheckIcon,
-  XIcon
-} from 'lucide-vue-next';
-import AdminWorkspace from './views/AdminWorkspace.vue';
-import ReportLibraryWorkspace from './views/ReportLibraryWorkspace.vue';
-import ResearchWorkspace from './views/ResearchWorkspace.vue';
-import SettingsWorkspace from './views/SettingsWorkspace.vue';
-import TaskWorkspace from './views/TaskWorkspace.vue';
-import {
-  currentThreadId,
-  getCurrentUser,
-  login as authLogin,
-  register as authRegister,
-  setAuthToken
-} from './services/api';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { AlertCircle, CircleUserRound, LogOut, Settings2, X } from 'lucide-vue-next'
+import AccountDialog from './components/AccountDialog.vue'
+import FilingWorkspace from './views/FilingWorkspace.vue'
+import { currentThreadId, getCurrentUser, setAuthToken } from './services/api'
+import './shell.css'
 
-const showWarning = ref(false);
-const warningMessage = ref('');
-const activeWorkspace = ref('run');
-const activeThreadId = ref(currentThreadId);
-const dataRevision = ref(0);
+const AdminWorkspace = defineAsyncComponent(() => import('./views/AdminWorkspace.vue'))
+const ReportLibraryWorkspace = defineAsyncComponent(() => import('./views/ReportLibraryWorkspace.vue'))
+const ComparisonWorkspace = defineAsyncComponent(() => import('./views/ComparisonWorkspace.vue'))
+const DocumentWorkspace = defineAsyncComponent(() => import('./views/DocumentWorkspace.vue'))
+const ResearchWorkspace = defineAsyncComponent(() => import('./views/ResearchWorkspace.vue'))
+const SettingsWorkspace = defineAsyncComponent(() => import('./views/SettingsWorkspace.vue'))
+const TaskWorkspace = defineAsyncComponent(() => import('./views/TaskWorkspace.vue'))
 
-const authUser = ref(null);
-const authMode = ref('login');
-const authForm = ref({ username: '', email: '', password: '' });
-const authError = ref('');
-const isAuthLoading = ref(false);
-
-let warningTimer;
-
+const route = useRoute()
+const router = useRouter()
+const warning = ref('')
+const account = ref(null)
+const nav = ref(null)
+const activeWorkspace = ref('filings')
+const activeThreadId = ref(currentThreadId)
+const dataRevision = ref(0)
+const authUser = ref(null)
+const restoring = ref(Boolean(localStorage.getItem('finsight_token')))
+const pendingFiling = ref(null)
+const filingPreset = ref(null)
+const filingSession = ref(0)
+let publicPeriod = {}
+function setPeriod(query) {
+  publicPeriod = query
+  if (
+    activeWorkspace.value === 'filings' &&
+    !route.query.tab &&
+    route.fullPath !== router.resolve({ path: '/', query }).fullPath
+  )
+    router.replace({ path: '/', query })
+}
+let timer
 const workspaceTabs = computed(() => {
   const tabs = [
-    { id: 'run', label: '运行', icon: SendIcon },
-    { id: 'tasks', label: '任务', icon: ClipboardListIcon },
-    { id: 'reports', label: '报告', icon: HistoryIcon },
-    { id: 'settings', label: '设置', icon: SettingsIcon }
-  ];
-  if (authUser.value?.role === 'ADMIN') {
-    tabs.splice(3, 0, { id: 'admin', label: '管理', icon: ShieldCheckIcon });
+    { id: 'filings', label: '财报核验', short: '核验' },
+    { id: 'document', label: '上传年报', short: '上传' },
+    { id: 'reconcile', label: '两期对照', short: '对照' },
+    { id: 'run', label: '研究工作台', short: '研究' },
+    { id: 'tasks', label: '任务记录', short: '任务' },
+    { id: 'reports', label: '报告库', short: '报告库' },
+  ]
+  if (authUser.value?.role === 'ADMIN') tabs.push({ id: 'admin', label: '管理', short: '管理' })
+  return tabs
+})
+function triggerWarning(message) {
+  warning.value = message
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    warning.value = ''
+  }, 5000)
+}
+function setWorkspace(workspace) {
+  if (workspace === 'admin' && authUser.value?.role !== 'ADMIN') return
+  if (!['filings', 'reconcile'].includes(workspace) && !authUser.value) {
+    if (!restoring.value) account.value.open(workspace)
+    return
   }
-  return tabs;
-});
-
-const triggerWarning = (message) => {
-  warningMessage.value = message;
-  showWarning.value = true;
-  window.clearTimeout(warningTimer);
-  warningTimer = window.setTimeout(() => {
-    showWarning.value = false;
-  }, 5000);
-};
-
-const setWorkspace = (workspace) => {
-  if (workspace === 'admin' && authUser.value?.role !== 'ADMIN') return;
-  activeWorkspace.value = workspace;
-};
-
-const setActiveThread = (threadId) => {
-  activeThreadId.value = threadId || currentThreadId;
-};
-
-const handleResearchCompleted = () => {
-  dataRevision.value += 1;
-};
-
-const submitAuth = async () => {
-  authError.value = '';
-  isAuthLoading.value = true;
-  try {
-    authUser.value = authMode.value === 'login'
-      ? await authLogin(authForm.value.username, authForm.value.password)
-      : await authRegister(
-        authForm.value.username,
-        authForm.value.email,
-        authForm.value.password
-      );
-  } catch (error) {
-    authError.value = error.message;
-  } finally {
-    isAuthLoading.value = false;
+  if (workspace === 'run' && pendingFiling.value) {
+    filingPreset.value = pendingFiling.value
+    pendingFiling.value = null
+    activeThreadId.value = crypto.randomUUID()
   }
-};
-
-const logout = () => {
-  setAuthToken('');
-  authUser.value = null;
-  activeWorkspace.value = 'run';
-  activeThreadId.value = currentThreadId;
-  dataRevision.value = 0;
-};
-
+  activeWorkspace.value = workspace
+  const index = workspaceTabs.value.findIndex((item) => item.id === workspace)
+  nav.value?.children[index]?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  const tab = workspace === 'filings' ? undefined : workspace
+  if (route.query.tab !== tab) router.replace({ path: '/', query: tab ? { tab } : publicPeriod })
+  window.scrollTo({ top: 0, behavior: 'instant' })
+}
+function startFiling(preset) {
+  pendingFiling.value = preset
+  setWorkspace('run')
+}
+function authenticated(user, target) {
+  authUser.value = user
+  if (target) setWorkspace(target)
+}
+function setActiveThread(id) {
+  activeThreadId.value = id || currentThreadId
+}
+function logout() {
+  setAuthToken('')
+  authUser.value = null
+  activeThreadId.value = crypto.randomUUID()
+  dataRevision.value = 0
+  // 公开工作区也会暂存用户手稿和撤销历史，登出时一并销毁。
+  filingSession.value++
+  filingPreset.value = null
+  pendingFiling.value = null
+  setWorkspace('filings')
+}
 onMounted(async () => {
-  try {
-    authUser.value = await getCurrentUser();
-  } catch {
-    setAuthToken('');
-    authUser.value = null;
+  if (restoring.value) {
+    try {
+      authUser.value = await getCurrentUser()
+    } catch {
+      setAuthToken('')
+    } finally {
+      restoring.value = false
+    }
   }
-});
+  if (
+    ['reconcile', 'document', 'run', 'reports', 'tasks', 'settings', 'admin'].includes(route.query.tab)
+  )
+    setWorkspace(route.query.tab)
+})
+onUnmounted(() => clearTimeout(timer))
 </script>
-
 <style>
-.slide-down-enter-active,
-.slide-down-leave-active {
-  transition: opacity 180ms ease, transform 180ms ease;
-}
-
-.slide-down-enter-from,
-.slide-down-leave-to {
-  transform: translate(-50%, -0.75rem);
-  opacity: 0;
-}
-
 .report-content {
   color: #334155;
   font-size: 1rem;
@@ -323,6 +247,17 @@ onMounted(async () => {
   @apply my-8 w-full border-collapse overflow-hidden rounded-lg border border-slate-200 text-left text-sm shadow-sm;
 }
 
+.library-paper {
+  overflow-wrap: anywhere;
+}
+.library-paper table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}
+.library-paper :is(th, td) {
+  white-space: nowrap;
+}
 .report-content thead {
   @apply bg-slate-50;
 }
@@ -337,7 +272,7 @@ onMounted(async () => {
 
 .report-content pre {
   @apply my-6 overflow-x-auto rounded-lg bg-slate-950 p-5 text-slate-100 shadow-sm;
-  font-family: Menlo, Monaco, "Courier New", monospace;
+  font-family: Menlo, Monaco, 'Courier New', monospace;
   font-size: 0.9em;
 }
 
@@ -363,7 +298,7 @@ onMounted(async () => {
 
 .katex {
   font-size: 1.08em;
-  font-family: "Times New Roman", serif;
+  font-family: 'Times New Roman', serif;
 }
 
 @media (prefers-reduced-motion: reduce) {

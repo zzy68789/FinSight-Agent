@@ -1,6 +1,7 @@
 package com.zzy.finsight.agent.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zzy.finsight.dto.agent.ResearchRunRequest;
 import com.zzy.finsight.agent.planning.ToolInvocation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -88,7 +89,30 @@ public class ResearchToolRegistry {
 
     /** 执行准备完成的调用，并由工具模块负责异常分类。 */
     public ToolResult execute(PreparedToolCall prepared, ToolContext context) {
+        if (context != null && context.request() != null
+                && !EvidenceSourcePolicy.allows(prepared.tool(), context.request().searchMode())) {
+            return ToolResult.failure("工具不在本次证据范围内", "SOURCE_NOT_ALLOWED", false);
+        }
         return executeTyped(prepared.tool(), context, prepared.arguments());
+    }
+
+    /** 同一研究问题只暴露一个匹配的计算工具，避免重复计算覆盖已有结果。 */
+    public List<Map<String, Object>> catalogFor(ResearchRunRequest request) {
+        String calculation = ProfitBridgeTool.metricTool(request);
+        return tools.values().stream()
+                .filter(tool -> EvidenceSourcePolicy.allows(tool, request.getSearchMode()))
+                .filter(tool -> !List.of("calculate_financial_metrics", ProfitBridgeTool.NAME).contains(tool.name())
+                        || tool.name().equals(calculation))
+                .map(tool -> tool.definition().plannerCatalogEntry())
+                .toList();
+    }
+
+    /** 仅向规划器展示当前模式允许的数据源。 */
+    public List<Map<String, Object>> catalog(String searchMode) {
+        return tools.values().stream()
+                .filter(tool -> EvidenceSourcePolicy.allows(tool, searchMode))
+                .map(tool -> tool.definition().plannerCatalogEntry())
+                .toList();
     }
 
     /** 返回适合放入 Planner Prompt 的工具目录。 */

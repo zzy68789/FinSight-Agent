@@ -6,7 +6,7 @@
 - **Durable Turn Commit Module**：`DurableTurnCommitModule` 提供的深模块；把 Planner 动作决策、工具 journal 结果、证据、快照、指标、turn、轻量 checkpoint 与租约心跳收敛到轮次事务，并把最终报告、快照冻结、任务完成和事件 outbox 收敛到完成事务。
 - **Lease fencing**：`lease_owner + lease_epoch` 组成的提交令牌。每次重新领取租约都会递增 epoch，旧执行者不能继续提交 turn 或结束任务。
 - **Typed Tool Contract**：Planner 可继续输出 JSON，但 `ResearchToolRegistry` 必须按每个工具的稳定 `ToolDefinition` 完成强类型参数解码和校验；工具只读取不可变 `ToolContext` 并返回类型化 `ToolPayload`，状态变化由 Runtime reducer 串行应用。
-- **Lightweight Agent Checkpoint**：`agent-state-v3-lite` 只保存任务/快照 ID、上下文哈希、计数、恢复指令和短观察；证据、快照、指标及工具调用索引从业务表和 journal 重新加载，并兼容迁移 v1/v2。
+- **Lightweight Agent Checkpoint**：`agent-state-v4-lite` 保存研究计划、任务/快照 ID、上下文哈希、计数、恢复指令和短观察；证据、快照、指标及工具调用索引从业务表和 journal 重新加载，并兼容迁移 v1/v2/v3。
 - **Agent Event Delivery**：`AgentEventStreamModule` 以 `agent_event_outbox` 为 canonical 事件源；多实例发布通过数据库 claim、租约、退避和死信协调，SSE 用任务内单调 sequence 回放缺口并通过 `Last-Event-ID` 续传。
 - **Agent Event Projection**：前端纯函数 reducer；实时 SSE 与历史 outbox Trace 都归一化为同一事件，再投影成计划、工具时间线、证据、指标、风险、门禁和日志视图。
 

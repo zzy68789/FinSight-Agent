@@ -1,5 +1,6 @@
 package com.zzy.finsight.component.analysis;
 
+import com.zzy.finsight.component.filing.ProfitBridge;
 import com.zzy.finsight.component.marketdata.FinancialEvidenceSourcePriorityPolicy;
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.domain.stock.FinancialMetricResult;
@@ -60,7 +61,7 @@ public class FinancialMetricEngine {
                     etfMetric("etf_premium_discount", inputs)
             );
         }
-        return List.of(
+        List<FinancialMetricResult> metrics = List.of(
                 revenueYoY(inputs),
                 grossMargin(inputs),
                 netMargin(inputs),
@@ -68,6 +69,39 @@ public class FinancialMetricEngine {
                 debtRatio(inputs),
                 cashFlowToNetProfit(inputs)
         );
+        if (snapshot == null || !"filing".equals(snapshot.searchMode())) return metrics;
+        var comparisons = new java.util.ArrayList<>(metrics);
+        comparisons.add(annualChange(inputs, "profit_yoy"));
+        comparisons.add(annualChange(inputs, "cash_yoy"));
+        return List.copyOf(comparisons);
+    }
+
+    /** 先算常规指标，再按两种顺序拆解归母净利润变化。金额以亿元展示，原值与核验页面共用。 */
+    public List<FinancialMetricResult> computeWithProfitBridge(FinancialSnapshot snapshot) {
+        if (!"filing".equals(snapshot.searchMode()) || snapshot.subject() == null || snapshot.subject().isEtf()) {
+            throw new IllegalArgumentException("利润拆解仅用于股票年报");
+        }
+        var values = indexInputs(snapshot);
+        java.util.function.Function<String, BigDecimal> value = key ->
+                values.get(key) == null ? null : values.get(key).normalizedValue();
+        var bridge = ProfitBridge.calculate(value.apply(FinancialMetricInputNames.OPERATING_REVENUE_PRIOR),
+                value.apply(FinancialMetricInputNames.OPERATING_REVENUE),
+                value.apply(FinancialMetricInputNames.NET_PROFIT_PRIOR), value.apply(FinancialMetricInputNames.NET_PROFIT));
+        var metrics = new java.util.ArrayList<>(compute(snapshot));
+        var codes = List.of("profit_change", "income_first_scale", "income_first_rate", "rate_first_rate", "rate_first_scale");
+        if (bridge == null) {
+            for (String code : codes) {
+                metrics.add(result(catalog.get(code), null, "数据缺失", "MISSING_INPUT", "缺少有效的两期收入或归母净利润"));
+            }
+        } else {
+            var amounts = List.of(bridge.totalYuan(), bridge.incomeFirst().incomeYuan(), bridge.incomeFirst().marginYuan(),
+                    bridge.marginFirst().marginYuan(), bridge.marginFirst().incomeYuan());
+            for (int i = 0; i < codes.size(); i++) {
+                BigDecimal amount = amounts.get(i).movePointLeft(8).setScale(SCALE, RoundingMode.HALF_UP);
+                metrics.add(result(catalog.get(codes.get(i)), amount, amount.toPlainString() + " 亿元", "OK", ""));
+            }
+        }
+        return List.copyOf(metrics);
     }
 
     private FinancialMetricResult etfMetric(String code, Map<String, FinancialEvidenceItem> inputs) {
@@ -87,8 +121,18 @@ public class FinancialMetricEngine {
     }
 
     private FinancialMetricResult revenueYoY(Map<String, FinancialEvidenceItem> inputs) {
+        return annualChange(inputs, "revenue_yoy");
+    }
+
+    /** 同比增幅必须有可比较的正基数。 */
+    private FinancialMetricResult annualChange(Map<String, FinancialEvidenceItem> inputs, String code) {
+        MetricDefinition definition = catalog.get(code);
+        var prior = inputs.get(definition.dependencies().get(1));
+        if (prior != null && prior.normalizedValue() != null && prior.normalizedValue().signum() < 0) {
+            return result(definition, null, "数据缺失", "INVALID_DENOMINATOR", "上期基数为负，不计算增长率");
+        }
         return ratio(
-                catalog.get("revenue_yoy"),
+                definition,
                 inputs,
                 true,
                 values -> values.get(0).subtract(values.get(1)).divide(values.get(1), 8, RoundingMode.HALF_UP)

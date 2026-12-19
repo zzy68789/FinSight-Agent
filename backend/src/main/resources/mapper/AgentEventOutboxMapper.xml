@@ -40,6 +40,14 @@
         ORDER BY sequence_no ASC
     </select>
 
+    <select id="hasLaterAttempt" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM research_task
+            WHERE id = #{taskId}
+              AND (status IN ('RUNNING', 'RETRYING', 'CREATED') OR event_sequence &gt; #{sequence})
+        )
+    </select>
+
     <select id="findAfterSequence" resultMap="eventResult">
         SELECT id, schema_version, task_id, thread_id, sequence_no, event_id, turn_no,
                event_type, status, payload_json, error_message, duration_ms, published_at, created_at

@@ -46,10 +46,15 @@ public class AuthInterceptor implements HandlerInterceptor {
         userContext.clear();
     }
 
+    /** 只有精确匹配的年报只读接口允许匿名访问，研究任务仍强制认证。 */
     private boolean isPublic(HttpServletRequest request) {
         String path = request.getRequestURI();
         return "OPTIONS".equalsIgnoreCase(request.getMethod())
                 || "/".equals(path)
+                || ("GET".equals(request.getMethod()) && "/api/filings".equals(path))
+                || ("GET".equals(request.getMethod()) && "/api/filings/reconciliation/example".equals(path))
+                || ("POST".equals(request.getMethod()) && "/api/filings/verify".equals(path))
+                || ("POST".equals(request.getMethod()) && "/api/filings/ask".equals(path))
                 || "/api/auth/login".equals(path)
                 || "/api/auth/register".equals(path);
     }

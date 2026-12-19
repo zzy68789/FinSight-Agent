@@ -23,3 +23,10 @@ __pycache__/
 
 .agents/
 .codex/
+frontend/test-results/
+frontend/playwright-report/
+local-model/node_modules/
+local-model/*.gguf
+local-model/*.part*
+
+.filings/

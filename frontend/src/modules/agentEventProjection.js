@@ -1,6 +1,7 @@
 const EVENT_LABELS = Object.freeze({
   idle: '就绪',
   run_created: '任务创建',
+  run_resumed: '任务恢复',
   plan_created: '研究规划',
   tool_started: '工具执行',
   tool_completed: '观察更新',
@@ -42,6 +43,12 @@ export function createAgentEventProjection() {
     evaluation: null,
     bullBearResearch: null,
     providerStages: [],
+    reportId: null,
+    reviewStatus: '',
+    stopReason: '',
+    generationMode: '',
+    degraded: false,
+    reused: false,
     finalReport: '',
     logs: []
   };
@@ -93,23 +100,31 @@ export function reduceAgentEvent(previous, rawEvent) {
     : payload.eventId || stableFallbackId(step, payload);
   if (state.seenEventIds.includes(eventId)) return state;
   state.seenEventIds = [...state.seenEventIds, eventId].slice(-200);
-  state.currentStep = step;
-  if (!state.completedSteps.includes(step)) state.completedSteps.push(step);
+  const resumed = step === 'run_created' && payload.resumed === true;
+  const displayType = resumed ? 'run_resumed' : step;
+  state.currentStep = displayType;
+  if (!state.completedSteps.includes(displayType)) state.completedSteps.push(displayType);
   state.events = [...state.events, {
     id: eventId,
-    type: step,
+    type: displayType,
     status: payload.status || 'SUCCESS',
     turnNo: payload.turnNo || 0,
     toolName: payload.toolName || '',
-    summary: payload.summary || payload.reason || ''
+    summary: resumed && Number.isInteger(payload.toolCallCount)
+      ? `从最近的检查点继续，已登记 ${payload.toolCallCount} 次工具调用。`
+      : payload.summary || payload.reason || ''
   }].slice(-30);
 
   if (step === 'run_created') {
-    state.budget = payload.budget || null;
+    state.budget = payload.budget || state.budget;
+    state.stopReason = '';
     state.taskId = payload.taskId || state.taskId;
-    state.logs.push(`[运行时] 任务 #${payload.taskId || '-'} 已创建，最大 ${payload.budget?.maxTurns || '-'} 轮。`);
+    state.logs.push(resumed
+      ? `[运行时] 任务 #${state.taskId || '-'} 已恢复，继续执行。`
+      : `[运行时] 任务 #${state.taskId || '-'} 已创建，最大 ${state.budget?.maxTurns || '-'} 轮。`);
   } else if (step === 'plan_created' || step === 'replanned') {
     state.plan = payload.plan || null;
+    state.degraded ||= !!payload.degraded;
     state.logs.push(`[规划] ${state.plan?.goal || '研究问题已更新'}`);
     if (payload.degraded) state.logs.push(`[规划降级] ${payload.degradedReason || 'LLM 不可用，使用确定性策略'}`);
   } else if (step === 'tool_started') {
@@ -117,18 +132,27 @@ export function reduceAgentEvent(previous, rawEvent) {
   } else if (step === 'tool_completed') {
     applyToolResult(state, payload);
   } else if (step === 'synthesis_completed' || step === 'writer') {
-    state.finalReport = payload.finalReport || payload.final_report || state.finalReport;
+    // 新协议的综合阶段只有草稿，不能在审查完成前当作正式报告展示。
+    if (step === 'writer') state.finalReport = payload.finalReport || payload.final_report || state.finalReport;
+    state.generationMode = payload.generationMode || '';
     state.logs.push(`[综合] 第 ${payload.attempt || 1} 版研究报告已生成。`);
   } else if (step === 'review_completed' || step === 'reviewer') {
+    state.reviewStatus = payload.reviewStatus || payload.review_status || '';
+    state.reused = Boolean(payload.reused);
     state.compliance = payload.compliance || null;
     state.evaluation = payload.evaluation || state.evaluation;
     const passed = (payload.reviewStatus || payload.review_status) === 'PASS';
     state.logs.push(passed ? '[门禁] 引用、合规和评测已通过。' : `[门禁] 未通过：${payload.critique || '请查看轨迹'}`);
   } else if (step === 'run_completed' || step === 'done') {
     state.taskId = payload.taskId || state.taskId;
+    state.reportId = payload.reportId || null;
+    state.degraded ||= !!payload.plannerDegraded;
     state.finalReport = payload.finalReport || state.finalReport;
     state.logs.push(`[完成] 任务 #${state.taskId || '-'} 已写入报告库。`);
   } else if (step === 'run_stopped') {
+    state.stopReason = payload.reason || '没有足够的证据形成可发布报告';
+    state.finalReport = '';
+    state.reportId = null;
     state.taskId = payload.taskId || state.taskId;
     state.logs.push(`[停止] ${payload.reason || 'Agent 未能在预算内形成可发布报告'}`);
   } else {

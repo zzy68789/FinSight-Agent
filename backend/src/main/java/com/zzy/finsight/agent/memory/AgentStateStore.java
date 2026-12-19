@@ -88,15 +88,20 @@ public class AgentStateStore {
         state.setMetrics(snapshotMapper.findMetrics(taskId));
     }
 
+    /** 所有已登记调用都计入预算，只有已提交的结果可以重建观察。 */
     private void replayCommittedJournal(long taskId, int checkpointTurnNo, AgentState state) {
         Map<Long, Integer> turnNumbers = new HashMap<>();
         for (AgentTurnRecord turn : runtimeMapper.findTurns(taskId)) {
             turnNumbers.put(turn.id(), turn.turnNo());
         }
         Set<String> reexecutionAllowed = state.getReexecutionAllowedTools();
-        for (AgentToolCallRecord call : runtimeMapper.findToolCalls(taskId)) {
+        // 调用一旦登记就占用预算。失联的调用可能已到达上游，不能恢复额度或推断其结果。
+        var calls = runtimeMapper.findToolCalls(taskId);
+        state.setToolCallCount(Math.max(state.getToolCallCount(), calls.size()));
+        for (AgentToolCallRecord call : calls) {
             int turnNo = turnNumbers.getOrDefault(call.turnId(), Integer.MAX_VALUE);
-            if (turnNo > checkpointTurnNo || "RUNNING".equals(call.status())) {
+            if (turnNo > checkpointTurnNo || "RUNNING".equals(call.status())
+                    || "INTERRUPTED".equals(call.status())) {
                 continue;
             }
             ToolInvocation invocation = new ToolInvocation(call.toolName(), readArguments(call.argumentsJson()));

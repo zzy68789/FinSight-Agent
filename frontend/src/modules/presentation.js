@@ -8,8 +8,13 @@ export function statusLabel(status) {
   const value = (status || '').toUpperCase();
   const labels = {
     RUNNING: '运行中',
+    INTERRUPTED: '已中断，结果未知',
+    CREATED: '等待执行',
+    RETRYING: '等待恢复',
+    FAILED_INVALID_ACTION: '动作未通过校验',
     COMPLETED: '已完成',
     FAILED: '失败',
+    INSUFFICIENT_EVIDENCE: '证据不足',
     SUCCESS: '成功',
     PASS: '通过',
     FAIL: '未通过',
@@ -29,6 +34,7 @@ export function statusLabel(status) {
  */
 export function searchModeLabel(mode) {
   const value = (mode || '').toLowerCase();
+  if (value === 'filing' || value === 'agent-filing') return '公开年报';
   if (value === 'document') return '仅文档';
   if (value === 'hybrid') return '混合检索';
   if (value === 'stock-hybrid') return '股票混合';

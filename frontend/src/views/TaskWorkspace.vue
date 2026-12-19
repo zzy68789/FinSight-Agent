@@ -1,191 +1,255 @@
 <template>
-    <main class="workspace-main mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
-      <section class="lg:col-span-5">
-        <div class="overflow-hidden rounded-lg border border-blue-100 bg-white shadow-sm shadow-blue-100/50">
-          <div class="border-b border-blue-100 bg-blue-50/70 px-5 py-4">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 class="text-base font-semibold text-blue-950">任务历史</h2>
-                <p class="mt-1 text-sm text-slate-500">最近创建的研究任务</p>
-              </div>
-              <button
-                type="button"
-                class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2"
-                @click="loadTasks"
-              >
-                <RefreshCwIcon class="h-4 w-4" :class="isLoadingTasks ? 'animate-spin' : ''" aria-hidden="true" />
-                刷新
-              </button>
-            </div>
-            <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_10rem]">
-              <input
-                v-model="taskKeyword"
-                type="search"
-                class="min-h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                placeholder="搜索研究问题..."
-                @keyup.enter="loadTasks"
-              />
-              <select
-                v-model="taskStatus"
-                class="min-h-10 rounded-lg border border-slate-200 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                @change="loadTasks"
-              >
-                <option value="">全部状态</option>
-                <option value="RUNNING">运行中</option>
-                <option value="COMPLETED">已完成</option>
-                <option value="FAILED">失败</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="divide-y divide-slate-100">
-            <div v-if="taskError" class="px-5 py-4 text-sm text-rose-700">{{ taskError }}</div>
-            <div v-else-if="isLoadingTasks" class="px-5 py-8 text-sm text-slate-500">正在加载任务...</div>
-            <button
-              v-for="task in tasks"
-              :key="task.id"
-              type="button"
-              class="block w-full px-5 py-4 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600"
-              :class="selectedTask?.id === task.id ? 'bg-blue-50/70' : 'bg-white'"
-              @click="selectTask(task)"
-            >
-              <div class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                  <p class="truncate text-sm font-semibold text-slate-950">{{ task.query }}</p>
-                  <p class="mt-1 text-xs text-slate-500">{{ task.threadId }}</p>
-                </div>
-                <span class="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold ring-1" :class="statusStyles(task.status)">
-                  {{ statusLabel(task.status) }}
-                </span>
-              </div>
-              <div class="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
-                <span>{{ searchModeLabel(task.searchMode) }}</span>
-                <span>{{ formatDate(task.updatedAt || task.createdAt) }}</span>
-              </div>
-            </button>
-            <div v-if="!isLoadingTasks && tasks.length === 0" class="px-5 py-8 text-sm text-slate-500">
-              暂无任务记录。
-            </div>
-          </div>
+  <main class="fs-page register-grid">
+    <section class="fs-panel register-list" aria-labelledby="records-title">
+      <div class="register-filters">
+        <div class="fs-row">
+          <h1 id="records-title">
+            任务记录 <span>{{ pagination.total }}</span>
+          </h1>
+          <button
+            class="fs-icon"
+            aria-label="刷新任务"
+            :disabled="loading"
+            @click="load(pagination.page)"
+          >
+            <RefreshCw :size="17" />
+          </button>
         </div>
-      </section>
+        <form class="register-search" role="search" @submit.prevent="load(1)">
+          <input
+            v-model="keyword"
+            type="search"
+            aria-label="搜索研究问题"
+            placeholder="搜索研究问题"
+            @input="!$event.target.value && load(1)"
+          />
+          <button class="fs-icon" aria-label="执行任务搜索"><Search :size="17" /></button>
+        </form>
+        <select v-model="status" aria-label="任务状态" @change="load(1)">
+          <option value="">全部状态</option>
+          <option value="RUNNING">运行中</option>
+          <option value="COMPLETED">已完成</option>
+          <option value="INSUFFICIENT_EVIDENCE">证据不足</option>
+          <option value="FAILED">失败</option>
+        </select>
+      </div>
+      <p v-if="error" class="register-empty error" role="alert">{{ error }}</p>
+      <p v-else-if="loading" class="register-empty" role="status">正在读取任务…</p>
+      <div v-else-if="!items.length" class="register-empty">
+        <template v-if="status || keyword"
+          >没有匹配的任务。<button class="fs-link" @click="clearFilters">清除筛选</button></template
+        >
+        <template v-else>在研究工作台启动研究后，会在这里保留执行记录。</template>
+      </div>
+      <div v-else class="register-items">
+        <button
+          v-for="task in items"
+          :key="task.id"
+          :aria-pressed="task.id === current?.id"
+          class="register-choice"
+          @click="select(task, true)"
+        >
+          <span class="fs-row register-meta">
+            <span>#{{ task.id }} · {{ searchModeLabel(task.searchMode) }}</span>
+            <span :class="{ 'record-pass': task.status === 'COMPLETED' }">{{
+              statusLabel(task.status)
+            }}</span>
+          </span>
+          <strong class="register-question">{{ task.query }}</strong>
+          <span class="register-meta">{{ formatDate(task.updatedAt || task.createdAt) }}</span>
+        </button>
+      </div>
+      <div v-if="pages > 1" class="register-pages fs-row">
+        <button
+          class="fs-link"
+          :disabled="loading || pagination.page <= 1"
+          @click="load(pagination.page - 1)"
+        >
+          上一页
+        </button>
+        <span>{{ pagination.page }} / {{ pages }}</span>
+        <button
+          class="fs-link"
+          :disabled="loading || pagination.page >= pages"
+          @click="load(pagination.page + 1)"
+        >
+          下一页
+        </button>
+      </div>
+    </section>
 
-      <section class="space-y-6 lg:col-span-7">
-        <div class="overflow-hidden rounded-lg border border-blue-100 bg-white shadow-sm shadow-blue-100/50">
-          <div class="border-b border-blue-100 bg-blue-50/70 px-5 py-4">
-            <h2 class="text-base font-semibold text-blue-950">任务详情</h2>
-            <p class="mt-1 text-sm text-slate-500">查看所选任务的基础信息与执行过程</p>
-          </div>
-          <div v-if="selectedTask" class="p-5">
-            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <dt class="text-xs font-medium tracking-wide text-slate-400">任务 ID</dt>
-                <dd class="mt-1 text-sm font-semibold text-slate-950">#{{ selectedTask.id }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs font-medium tracking-wide text-slate-400">状态</dt>
-                <dd class="mt-1"><span class="rounded-md px-2 py-1 text-xs font-semibold ring-1" :class="statusStyles(selectedTask.status)">{{ statusLabel(selectedTask.status) }}</span></dd>
-              </div>
-              <div class="sm:col-span-2">
-                <dt class="text-xs font-medium tracking-wide text-slate-400">证券研究任务</dt>
-                <dd class="mt-1 text-sm leading-6 text-slate-700">{{ selectedTask.query }}</dd>
-              </div>
-            </dl>
-          </div>
-          <div v-else class="p-5 text-sm text-slate-500">请选择一个任务查看详情。</div>
+    <section
+      ref="detail"
+      class="fs-panel register-detail run-panel"
+      aria-labelledby="record-title"
+      tabindex="-1"
+    >
+      <header class="register-top">
+        <div class="fs-row">
+          <h2 id="record-title">{{ current ? '研究任务 #' + current.id : '任务详情' }}</h2>
+          <RouterLink v-if="reportId" class="fs-btn fs-primary" :to="`/reports/${reportId}`">
+            查看报告 <ArrowUpRight :size="16" />
+          </RouterLink>
         </div>
-
-        <div class="overflow-hidden rounded-lg border border-blue-100 bg-white shadow-sm shadow-blue-100/50">
-          <div class="border-b border-blue-100 bg-blue-50/70 px-5 py-4">
-            <h2 class="text-base font-semibold text-blue-950">智能体时间线</h2>
-            <p class="mt-1 text-sm text-slate-500">各节点写入的执行日志</p>
-          </div>
-          <ol class="divide-y divide-slate-100">
-            <li v-for="log in taskLogs" :key="log.id" class="px-5 py-4">
-              <div class="flex items-start justify-between gap-4">
-                <div>
-                  <p class="text-sm font-semibold text-slate-950">{{ stepNameLabel(log.stepName) }}</p>
-                  <p class="mt-1 text-xs text-slate-500">{{ formatDate(log.createdAt) }}</p>
-                </div>
-                <span class="rounded-md px-2 py-1 text-[11px] font-semibold ring-1" :class="statusStyles(log.status)">
-                  {{ statusLabel(log.status) }}
-                </span>
-              </div>
-              <pre class="mt-3 max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 text-xs leading-5 text-slate-200">{{ log.errorMessage || log.outputSnapshot }}</pre>
-            </li>
-            <li v-if="taskLogs.length === 0" class="px-5 py-8 text-sm text-slate-500">
-              当前任务暂无日志。
-            </li>
-          </ol>
-        </div>
-      </section>
-    </main>
+        <template v-if="current">
+          <p class="register-caption">
+            {{ searchModeLabel(current.searchMode) }} · {{ formatDate(current.createdAt) }} 创建 ·
+            {{ statusLabel(current.status) }}
+          </p>
+          <p class="task-query">{{ current.query }}</p>
+        </template>
+      </header>
+      <div v-if="loading || reading" role="status" class="register-empty">正在读取执行记录…</div>
+      <div v-else-if="detailError" class="register-empty error" role="alert">{{ detailError }}</div>
+      <div v-else-if="!current" class="register-empty">请选择一个任务查看执行过程。</div>
+      <div v-else class="register-paper">
+        <p v-if="trace?.events?.length" class="register-trace">
+          已回放 {{ trace.events.length }} 个持久化事件 · {{ trace.turns.length }} 轮 ·
+          {{ trace.toolCalls.length }} 次工具调用
+        </p>
+        <p v-if="!run.events.length" class="register-caption">还没有执行记录，可稍后刷新。</p>
+        <StatusFlow v-else :run="run" :trace="trace" />
+        <details class="record-logs" @toggle="readLogs">
+          <summary>原始步骤日志</summary>
+          <p v-if="logError" class="error" role="alert">{{ logError }}</p>
+          <p v-else-if="!entries">正在读取…</p>
+          <p v-else-if="!entries.length">没有步骤日志。</p>
+          <details v-for="log in entries" :key="log.id">
+            <summary>
+              {{ agentEventTypeLabel(log.stepName) }} · {{ formatDate(log.createdAt) }} ·
+              {{ statusLabel(log.status) }}
+            </summary>
+            <pre>{{ log.errorMessage || log.outputSnapshot }}</pre>
+          </details>
+        </details>
+      </div>
+    </section>
+  </main>
 </template>
-
 <script setup>
-import { onMounted, ref, watch } from 'vue';
-import { RefreshCwIcon } from 'lucide-vue-next';
-import { currentThreadId, getTask, getTaskLogs, listTasks } from '../services/api';
-import {
-  formatDate,
-  searchModeLabel,
-  statusLabel,
-  statusStyles,
-  stepNameLabel
-} from '../modules/presentation';
+import { computed, onMounted, ref, watch } from 'vue'
+import { ArrowUpRight, RefreshCw, Search } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
+import { getTaskLogs, getResearchRunTrace, getThreadReports, listTasks } from '../services/api'
+import { formatDate, searchModeLabel, statusLabel } from '../modules/presentation'
+import { agentEventTypeLabel, replayAgentEvents } from '../modules/agentEventProjection'
+import StatusFlow from '../components/StatusFlow.vue'
+import './research.css'
+import './register.css'
 
-const props = defineProps({
-  refreshRevision: {
-    type: Number,
-    default: 0
-  }
-});
+const props = defineProps({ refreshRevision: Number })
+const emit = defineEmits(['thread-change'])
+const items = ref([])
+const current = ref(null)
+const detail = ref(null)
+const pagination = ref({ page: 1, size: 10, total: 0 })
+const pages = computed(() => Math.ceil(pagination.value.total / pagination.value.size))
+const status = ref('')
+const keyword = ref('')
+const loading = ref(false)
+const reading = ref(false)
+const error = ref('')
+const detailError = ref('')
+const logError = ref('')
+const entries = ref(null)
+const trace = ref(null)
+const reportId = ref(null)
+const run = computed(() =>
+  replayAgentEvents(trace.value?.events?.length ? trace.value.events : entries.value || []),
+)
+let latestList = 0
+let latestDetail = 0
 
-const emit = defineEmits(['thread-change']);
+function clearFilters() {
+  status.value = ''
+  keyword.value = ''
+  load(1)
+}
+function resetDetail() {
+  latestDetail++
+  current.value = null
+  entries.value = trace.value = reportId.value = null
+  logError.value = detailError.value = ''
+  reading.value = false
+}
 
-const tasks = ref([]);
-const selectedTask = ref(null);
-const taskLogs = ref([]);
-const taskPage = ref({ page: 1, size: 10, total: 0 });
-const taskKeyword = ref('');
-const taskStatus = ref('');
-const isLoadingTasks = ref(false);
-const taskError = ref('');
-
-const loadTasks = async () => {
-  isLoadingTasks.value = true;
-  taskError.value = '';
+// 每次重查都丢弃旧详情。仅当结果仍含相同任务，才恢复原先的选择。
+async function load(page) {
+  const ticket = ++latestList
+  const selected = current.value?.id
+  resetDetail()
+  error.value = ''
+  loading.value = true
   try {
-    const page = await listTasks({
-      page: taskPage.value.page,
-      size: taskPage.value.size,
-      status: taskStatus.value,
-      keyword: taskKeyword.value
-    });
-    tasks.value = page.items || [];
-    taskPage.value = { page: page.page, size: page.size, total: page.total };
-    if (!selectedTask.value && tasks.value.length > 0) {
-      await selectTask(tasks.value[0]);
+    const result = await listTasks({
+      page,
+      size: 10,
+      status: status.value,
+      keyword: keyword.value.trim(),
+    })
+    if (ticket !== latestList) return
+    const { items: rows, ...info } = result
+    items.value = rows || []
+    pagination.value = info
+    if (items.value.length) select(items.value.find((row) => row.id === selected) || items.value[0])
+  } catch (reason) {
+    if (ticket === latestList) {
+      error.value = reason.message
+      items.value = []
+      pagination.value = { page: 1, size: 10, total: 0 }
     }
-  } catch (error) {
-    taskError.value = error.message;
   } finally {
-    isLoadingTasks.value = false;
+    if (ticket === latestList) loading.value = false
   }
-};
+}
 
-const selectTask = async (task) => {
+// 历史页与实时页面使用同一事件投影。只为当前用户仍保有的报告展示链接。
+async function select(task, jump = false) {
+  resetDetail()
+  const ticket = latestDetail
+  current.value = task
+  reading.value = true
+  if (jump) {
+    emit('thread-change', task.threadId)
+    if (window.matchMedia('(max-width: 840px)').matches) {
+      detail.value?.focus({ preventScroll: true })
+      detail.value?.scrollIntoView({ block: 'start' })
+    }
+  }
   try {
-    selectedTask.value = await getTask(task.id);
-    taskLogs.value = await getTaskLogs(task.id);
-    emit('thread-change', selectedTask.value.threadId || currentThreadId);
-  } catch (error) {
-    taskError.value = error.message;
+    const [history, reports] = await Promise.all([
+      getResearchRunTrace(task.id).catch(() => null),
+      task.status === 'COMPLETED' ? getThreadReports(task.threadId).catch(() => []) : [],
+    ])
+    if (ticket !== latestDetail) return
+    reportId.value = reports.find((item) => item.taskId === task.id)?.id
+    trace.value = history
+    if (!history?.events?.length) {
+      const logs = await getTaskLogs(task.id)
+      if (ticket === latestDetail) entries.value = logs
+    }
+  } catch (reason) {
+    if (ticket === latestDetail) detailError.value = reason.message
+  } finally {
+    if (ticket === latestDetail) reading.value = false
   }
-};
+}
 
-watch(() => props.refreshRevision, loadTasks);
-onMounted(loadTasks);
+async function readLogs(event) {
+  if (!event.target.open || entries.value || !current.value) return
+  const ticket = latestDetail
+  logError.value = ''
+  try {
+    const logs = await getTaskLogs(current.value.id)
+    if (ticket === latestDetail) entries.value = logs
+  } catch (reason) {
+    if (ticket === latestDetail) logError.value = reason.message
+  }
+}
+
+watch(
+  () => props.refreshRevision,
+  () => load(1),
+)
+onMounted(() => load(1))
 </script>
-
-

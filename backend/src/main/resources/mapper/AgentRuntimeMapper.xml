@@ -94,6 +94,16 @@
         WHERE id = #{id}
     </update>
 
+    <update id="interruptUnfinishedCalls">
+        UPDATE agent_tool_call c
+        JOIN research_task t ON c.task_id = t.id
+        SET c.status = 'INTERRUPTED', c.error_code = 'LEASE_REPLACED',
+            c.error_message = '原执行者未提交结果，是否完成外部调用未知', c.completed_at = #{now}
+        WHERE t.id = #{lease.taskId} AND t.status = 'RUNNING'
+          AND t.lease_owner = #{lease.owner} AND t.lease_epoch = #{lease.epoch}
+          AND c.status = 'RUNNING'
+    </update>
+
     <update id="completeToolCall">
         UPDATE agent_tool_call
         SET result_json = #{result,typeHandler=com.zzy.finsight.infrastructure.persistence.mybatis.typehandler.ObjectJsonTypeHandler},

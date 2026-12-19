@@ -60,6 +60,13 @@ public class ToolPolicyGuard {
         for (ToolInvocation invocation : action.toolCalls()) {
             PreparedToolCall prepared = registry.prepare(invocation);
             ResearchTool<?> tool = prepared.tool();
+            if (state.getRequest() != null && !EvidenceSourcePolicy.allows(tool, state.getRequest().getSearchMode())) {
+                throw new IllegalArgumentException("SOURCE_NOT_ALLOWED：工具不在本次证据范围内 " + tool.name());
+            }
+            if ((ProfitBridgeTool.NAME.equals(tool.name()) || "calculate_financial_metrics".equals(tool.name()))
+                    && !ProfitBridgeTool.metricTool(state.getRequest()).equals(tool.name())) {
+                throw new IllegalArgumentException("METRIC_TOOL_MISMATCH：计算工具与请求中的分析口径不符");
+            }
             if (state.hasPendingEvidenceRecovery() && !tool.producesEvidence()) {
                 throw new IllegalArgumentException(
                         "EVIDENCE_RECOVERY_TOOL_REQUIRED：补证据期间不得调用非证据工具 " + tool.name()

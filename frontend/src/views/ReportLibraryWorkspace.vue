@@ -1,287 +1,328 @@
 <template>
-    <main class="workspace-main mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
-      <section class="lg:col-span-4">
-        <div class="overflow-hidden rounded-lg border border-blue-100 bg-white shadow-sm shadow-blue-100/50">
-          <div class="border-b border-blue-100 bg-blue-50/70 px-5 py-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <h2 class="text-base font-semibold text-blue-950">{{ reportScope === 'library' ? '报告库' : '报告版本' }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ reportScope === 'library' ? '当前用户保存的全部报告' : `当前会话：${activeThreadId}` }}</p>
-              </div>
-              <button type="button" class="rounded-lg border border-blue-100 bg-white p-2 text-slate-600 transition hover:bg-blue-50 hover:text-blue-700" @click="loadReports(activeThreadId)" aria-label="刷新报告">
-                <RefreshCwIcon class="h-4 w-4" :class="isLoadingReports ? 'animate-spin' : ''" aria-hidden="true" />
-              </button>
-            </div>
-            <div class="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-blue-100 bg-white/80 p-1">
-              <button type="button" class="min-h-9 rounded-md text-sm font-semibold transition" :class="reportScope === 'thread' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600 hover:bg-white/70'" @click="switchReportScope('thread')">
-                当前会话
-              </button>
-              <button type="button" class="min-h-9 rounded-md text-sm font-semibold transition" :class="reportScope === 'library' ? 'bg-white text-blue-800 shadow-sm' : 'text-slate-600 hover:bg-white/70'" @click="switchReportScope('library')">
-                报告库
-              </button>
-            </div>
-            <div v-if="reportScope === 'library'" class="mt-3 space-y-3">
-              <input
-                v-model="reportKeyword"
-                type="search"
-                class="min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                placeholder="搜索报告..."
-                @keyup.enter="loadReports(activeThreadId)"
-              />
-              <label class="flex items-center gap-2 text-sm font-medium text-slate-600">
-                <input v-model="favoriteOnly" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600" @change="loadReports(activeThreadId)" />
-                仅看收藏
-              </label>
-            </div>
-          </div>
+  <main class="fs-page register-grid">
+    <section class="fs-panel register-list" aria-labelledby="library-title">
+      <div class="register-filters">
+        <div class="fs-row">
+          <h1 id="library-title">
+            报告库 <span>{{ reports.length }}</span>
+          </h1>
+          <button class="fs-icon" aria-label="刷新报告" :disabled="loading" @click="loadReports()">
+            <RefreshCw :size="17" />
+          </button>
+        </div>
+        <div class="register-switch">
+          <button :aria-pressed="scope === 'library'" @click="switchScope('library')">全部报告</button>
+          <button :aria-pressed="scope === 'thread'" @click="switchScope('thread')">当前会话</button>
+        </div>
+        <template v-if="scope === 'library'">
+          <form class="register-search" role="search" @submit.prevent="loadReports()">
+            <input
+              v-model="keyword"
+              aria-label="搜索报告"
+              type="search"
+              placeholder="搜索公司、问题或正文"
+              @input="resetIfEmpty"
+            />
+            <button class="fs-icon" aria-label="执行报告搜索"><Search :size="17" /></button>
+          </form>
+          <label class="register-check">
+            <input v-model="favoriteOnly" type="checkbox" @change="loadReports()" /> 仅看收藏
+          </label>
+        </template>
+        <p v-else class="register-caption">当前选中报告或研究任务的全部版本</p>
+      </div>
+      <p v-if="error" class="register-empty error" role="alert">{{ error }}</p>
+      <p v-else-if="loading" class="register-empty" role="status">正在读取报告…</p>
+      <div v-else-if="!reports.length" class="register-empty">
+        <template v-if="scope === 'thread'">当前会话还没有报告。</template>
+        <template v-else-if="searched || favoriteOnly">
+          没有匹配的报告。
+          <button class="fs-link" @click="clearFilters">清除筛选</button>
+        </template>
+        <template v-else>研究通过审查后，报告会自动保存到这里。</template>
+      </div>
+      <div v-else class="register-items">
+        <button
+          v-for="item in reports"
+          :key="item.id"
+          :aria-pressed="item.id === selected?.id"
+          class="register-choice"
+          @click="select(item)"
+        >
+          <span class="fs-row">
+            <strong>{{ reportTitle(item) }}</strong>
+            <Star
+              v-if="item.favorite"
+              :size="16"
+              class="gold"
+              fill="currentColor"
+              aria-label="已收藏"
+            />
+          </span>
+          <span v-if="question(item)" class="register-question">{{ question(item) }}</span>
+          <span class="fs-row register-meta">
+            <span>{{ formatDate(item.createdAt) }} · V{{ item.version }}</span>
+            <span :class="{ 'record-pass': item.reviewStatus === 'PASS' }">{{
+              statusLabel(item.reviewStatus)
+            }}</span>
+          </span>
+        </button>
+      </div>
+    </section>
 
-          <div class="divide-y divide-slate-100">
-            <div v-if="reportError" class="px-5 py-4 text-sm text-rose-700">{{ reportError }}</div>
+    <section
+      ref="preview"
+      class="fs-panel register-detail run-panel"
+      aria-labelledby="preview-title"
+      tabindex="-1"
+    >
+      <header class="register-top">
+        <div class="fs-row">
+          <h2 id="preview-title">报告预览</h2>
+          <RouterLink v-if="selected" class="fs-btn fs-primary" :to="`/reports/${selected.id}`">
+            独立研究页 <ArrowUpRight :size="16" />
+          </RouterLink>
+        </div>
+        <div v-if="selected" class="register-actions">
+          <button class="fs-link" :disabled="working" @click="favorite">
+            <Star
+              :size="15"
+              :class="{ gold: selected.favorite }"
+              :fill="selected.favorite ? 'currentColor' : 'none'"
+            />
+            {{ selected.favorite ? '已收藏' : '收藏' }}
+          </button>
+          <button class="fs-link" :disabled="working" @click="copy"><Copy :size="15" />复制</button>
+          <button class="fs-link" :disabled="working" @click="index">
+            <BookOpen :size="15" />{{ selected.indexedAt ? '更新知识库' : '加入知识库' }}
+          </button>
+          <span class="register-downloads">
+            <Download :size="15" aria-hidden="true" />
             <button
-              v-for="report in reports"
-              :key="report.id"
-              type="button"
-              class="block w-full px-5 py-4 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600"
-              :class="selectedReport?.id === report.id ? 'bg-blue-50/70' : 'bg-white'"
-              @click="selectReport(report)"
+              v-for="(label, format) in formats"
+              :key="format"
+              class="fs-link"
+              :disabled="working"
+              @click="download(format)"
             >
-              <div class="flex items-center justify-between gap-3">
-                <span class="text-sm font-semibold text-slate-950">版本 {{ report.version }}</span>
-                <span class="rounded-md px-2 py-1 text-[11px] font-semibold ring-1" :class="statusStyles(report.reviewStatus)">
-                  {{ statusLabel(report.reviewStatus) }}
-                </span>
-              </div>
-              <div class="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
-                <span class="truncate">{{ report.threadId }}</span>
-                <StarIcon v-if="report.favorite" class="h-4 w-4 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" />
-              </div>
-              <p class="mt-1 text-xs text-slate-500">{{ formatDate(report.createdAt) }}</p>
+              {{ label }}
             </button>
-            <div v-if="!isLoadingReports && reports.length === 0" class="px-5 py-8 text-sm text-slate-500">
-              暂无报告。
-            </div>
-          </div>
+          </span>
+          <button class="fs-link delete" :disabled="working" @click="remove">
+            <Trash2 :size="15" />删除
+          </button>
         </div>
-      </section>
-
-      <section class="lg:col-span-8">
-        <div class="overflow-hidden rounded-lg border border-blue-100 bg-white shadow-sm shadow-blue-100/50">
-          <div class="flex flex-col gap-3 border-b border-blue-100 bg-blue-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 class="text-base font-semibold text-blue-950">报告预览</h2>
-              <p class="mt-1 text-sm text-slate-500">查看、收藏、加入知识库或导出当前报告</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <RouterLink v-if="selectedReport" :to="`/reports/${selectedReport.id}`" class="flex min-h-9 items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 text-sm font-semibold text-amber-900 transition hover:bg-amber-100">
-                <ExternalLinkIcon class="h-4 w-4" aria-hidden="true" />
-                独立研究页
-              </RouterLink>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="copySelectedReport">
-                <CopyIcon class="h-4 w-4" aria-hidden="true" />
-                复制
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="toggleFavoriteSelectedReport">
-                <StarIcon class="h-4 w-4" :class="selectedReport?.favorite ? 'fill-amber-400 text-amber-500' : ''" aria-hidden="true" />
-                {{ selectedReport?.favorite ? '已收藏' : '收藏' }}
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="indexSelectedReport">
-                <BookOpenIcon class="h-4 w-4" aria-hidden="true" />
-                加入 RAG
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="downloadSelectedReport('pdf')">
-                <DownloadIcon class="h-4 w-4" aria-hidden="true" />
-                PDF
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="downloadSelectedReport('docx')">
-                <FileTextIcon class="h-4 w-4" aria-hidden="true" />
-                Word
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45" :disabled="!selectedReport" @click="downloadSelectedReport('md')">
-                <FileTextIcon class="h-4 w-4" aria-hidden="true" />
-                MD
-              </button>
-              <button type="button" class="flex min-h-9 items-center gap-2 rounded-lg border border-rose-200 px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-45" :disabled="!selectedReport" @click="deleteSelectedReport">
-                <Trash2Icon class="h-4 w-4" aria-hidden="true" />
-                删除
-              </button>
-            </div>
-          </div>
-          <div class="p-5 sm:p-6">
-            <article v-if="selectedReport" class="research-paper report-content prose prose-slate max-w-none">
-              <div v-html="md.render(selectedReport.content || '')"></div>
-            </article>
-            <div v-else class="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-6 py-16 text-center text-sm text-slate-500">
-              请选择一个报告版本进行预览。
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
+        <p v-if="notice" class="register-confirm" role="status">{{ notice }}</p>
+      </header>
+      <article
+        v-if="selected"
+        :key="selected.id"
+        class="register-paper report-content report-body"
+        @click="openEvidence"
+      >
+        <div v-html="sections[0]"></div>
+        <details v-if="sections[1]">
+          <summary>引用、公式与风险明细</summary>
+          <div v-html="sections[1]"></div>
+        </details>
+      </article>
+      <div v-else class="register-empty">
+        {{ loading ? '正在加载正文…' : '在列表中选择报告，即可查看正文和原始证据。' }}
+      </div>
+    </section>
+  </main>
 </template>
-
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
-  BookOpenIcon,
-  CopyIcon,
-  DownloadIcon,
-  ExternalLinkIcon,
-  FileTextIcon,
-  RefreshCwIcon,
-  StarIcon,
-  Trash2Icon
-} from 'lucide-vue-next';
-import MarkdownIt from 'markdown-it';
-import mk from 'markdown-it-katex';
+  ArrowUpRight,
+  BookOpen,
+  Copy,
+  Download,
+  RefreshCw,
+  Search,
+  Star,
+  Trash2,
+} from 'lucide-vue-next'
 import {
-  currentThreadId,
-  deleteReport as deleteReportApi,
+  deleteReport,
   exportReport,
   getReport,
   getThreadReports,
   indexReportToKnowledgeBase,
-  listReports as listReportLibrary,
-  updateReportFavorite
-} from '../services/api';
-import { formatDate, statusLabel, statusStyles } from '../modules/presentation';
+  listReports,
+  updateReportFavorite,
+} from '../services/api'
+import { reportSections, reportTitle } from '../modules/reportMarkdown'
+import { formatDate, statusLabel } from '../modules/presentation'
+import './research.css'
+import './register.css'
 
-const props = defineProps({
-  threadId: {
-    type: String,
-    required: true
-  },
-  refreshRevision: {
-    type: Number,
-    default: 0
+const props = defineProps({ threadId: { type: String, required: true }, refreshRevision: Number })
+const emit = defineEmits(['thread-change', 'warning', 'removed'])
+const router = useRouter()
+const route = useRoute()
+const formats = { pdf: 'PDF', docx: 'Word', md: 'MD' }
+const scope = ref('library')
+const thread = ref(props.threadId)
+const reports = ref([])
+const selected = ref(null)
+const loading = ref(false)
+const working = ref(false)
+const keyword = ref('')
+const searched = ref('')
+const favoriteOnly = ref(false)
+const error = ref('')
+const notice = ref('')
+const preview = ref(null)
+const question = (item) => item.content?.match(/^>\s*本次研究问题[：:]\s*(.+)$/m)?.[1]
+const sections = computed(() => reportSections(selected.value?.content, 'library', selected.value?.id))
+let latest = 0
+let timer
+
+function select(item) {
+  selected.value = item
+  notice.value = ''
+  emit('thread-change', item.threadId)
+  if (window.matchMedia('(max-width: 840px)').matches) {
+    preview.value?.focus({ preventScroll: true })
+    preview.value?.scrollIntoView({ block: 'start' })
   }
-});
+}
+function switchScope(next) {
+  if (next === scope.value) return
+  if (next === 'thread') thread.value = selected.value?.threadId || props.threadId
+  scope.value = next
+  loadReports()
+}
+function clearFilters() {
+  keyword.value = ''
+  favoriteOnly.value = false
+  loadReports()
+}
+function resetIfEmpty(event) {
+  if (!event.target.value && (searched.value || loading.value)) loadReports()
+}
 
-const emit = defineEmits(['thread-change', 'warning']);
-
-const md = new MarkdownIt({
-  html: true,
-  linkify: true,
-  typographer: true
-});
-md.use(mk);
-
-const activeThreadId = computed(() => props.threadId);
-const reports = ref([]);
-const selectedReport = ref(null);
-const isLoadingReports = ref(false);
-const reportError = ref('');
-const reportScope = ref('thread');
-const reportKeyword = ref('');
-const favoriteOnly = ref(false);
-
-const switchReportScope = async (scope) => {
-  reportScope.value = scope;
-  selectedReport.value = null;
-  await loadReports(props.threadId);
-};
-
-const loadReports = async (threadId = props.threadId) => {
-  isLoadingReports.value = true;
-  reportError.value = '';
+// 浏览器返回报告库时优先恢复刚才查看的版本，仅从当前用户的查询结果里选取。
+async function loadReports(preferredId = selected.value?.id) {
+  const ticket = ++latest
+  loading.value = true
+  error.value = ''
+  const term = keyword.value.trim()
   try {
-    reports.value = reportScope.value === 'library'
-      ? await listReportLibrary({ keyword: reportKeyword.value, favoriteOnly: favoriteOnly.value })
-      : await getThreadReports(threadId);
-    if ((!selectedReport.value
-      || !reports.value.some((report) => report.id === selectedReport.value.id))
-      && reports.value.length > 0) {
-      selectedReport.value = reports.value[0];
-    } else if (reports.value.length === 0) {
-      selectedReport.value = null;
+    const result =
+      scope.value === 'library'
+        ? await listReports({ keyword: term, favoriteOnly: favoriteOnly.value })
+        : await getThreadReports(thread.value)
+    if (ticket !== latest) return
+    reports.value = result
+    searched.value = term
+    const next = result.find((item) => String(item.id) === String(preferredId)) || result[0] || null
+    if (next?.id !== selected.value?.id) notice.value = ''
+    selected.value = next
+  } catch (reason) {
+    if (ticket === latest) {
+      reports.value = []
+      selected.value = null
+      error.value = reason.message
     }
-  } catch (error) {
-    reportError.value = error.message;
   } finally {
-    isLoadingReports.value = false;
+    if (ticket === latest) loading.value = false
   }
-};
+}
 
-const selectReport = async (report) => {
+function openEvidence(event) {
+  const link = event.target.closest('a.fs-evidence-ref')
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  router.push(link.getAttribute('href'))
+}
+
+// 慢请求完成后只更新发起操作的报告，避免覆盖用户刚切换的预览。
+async function act(operation) {
+  const target = selected.value
+  if (working.value || !target) return
+  working.value = true
+  notice.value = ''
   try {
-    selectedReport.value = await getReport(report.id);
-    emit('thread-change', selectedReport.value.threadId || currentThreadId);
-  } catch (error) {
-    emit('warning', error.message);
+    const message = await operation(target)
+    if (selected.value?.id === target.id && message) {
+      notice.value = message
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        notice.value = ''
+      }, 3200)
+    }
+  } catch (reason) {
+    emit('warning', reason.message)
+  } finally {
+    working.value = false
   }
-};
+}
+function replaceItem(item) {
+  reports.value = reports.value.map((row) => (row.id === item.id ? item : row))
+  if (selected.value?.id === item.id) selected.value = item
+}
+const copy = () =>
+  act(async (item) => {
+    await navigator.clipboard.writeText(item.content)
+    return '已复制 Markdown 原文'
+  })
+const download = (format) =>
+  act(async (item) => {
+    const result = await exportReport(item.id, format)
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(result.blob)
+    link.download = result.filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    return formats[format] + ' 文件已生成'
+  })
+const favorite = () =>
+  act(async (item) => {
+    const updated = await updateReportFavorite(item.id, !item.favorite)
+    replaceItem(updated)
+    if (loading.value || (!updated.favorite && favoriteOnly.value && scope.value === 'library'))
+      await loadReports()
+    return updated.favorite ? '已加入收藏' : '已取消收藏'
+  })
+const index = () =>
+  act(async (item) => {
+    await indexReportToKnowledgeBase(item.id)
+    replaceItem(await getReport(item.id))
+    return '已加入个人知识库'
+  })
+const remove = () =>
+  act(async (item) => {
+    if (!window.confirm('确定要删除《' + reportTitle(item) + '》第 ' + item.version + ' 版吗？')) return
+    await deleteReport(item.id)
+    if (selected.value?.id === item.id) selected.value = null
+    emit('removed')
+  })
 
-const copySelectedReport = async () => {
-  if (!selectedReport.value?.content) return;
-  try {
-    await navigator.clipboard.writeText(selectedReport.value.content);
-  } catch (error) {
-    emit('warning', error.message);
-  }
-};
-
-const downloadSelectedReport = async (format = 'pdf') => {
-  if (!selectedReport.value) return;
-  try {
-    const result = await exportReport(selectedReport.value.id, format);
-    const url = URL.createObjectURL(result.blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = result.filename;
-    link.click();
-    URL.revokeObjectURL(url);
-  } catch (error) {
-    emit('warning', error.message);
-  }
-};
-
-const toggleFavoriteSelectedReport = async () => {
-  if (!selectedReport.value) return;
-  try {
-    const updated = await updateReportFavorite(
-      selectedReport.value.id,
-      !selectedReport.value.favorite
-    );
-    selectedReport.value = updated;
-    reports.value = reports.value.map((report) => report.id === updated.id
-      ? { ...report, favorite: updated.favorite }
-      : report);
-  } catch (error) {
-    emit('warning', error.message);
-  }
-};
-
-const indexSelectedReport = async () => {
-  if (!selectedReport.value) return;
-  try {
-    await indexReportToKnowledgeBase(selectedReport.value.id);
-    selectedReport.value = await getReport(selectedReport.value.id);
-    reports.value = reports.value.map((report) => report.id === selectedReport.value.id
-      ? selectedReport.value
-      : report);
-  } catch (error) {
-    emit('warning', error.message);
-  }
-};
-
-const deleteSelectedReport = async () => {
-  if (!selectedReport.value) return;
-  const confirmed = window.confirm('确定要从报告库删除这份报告吗？');
-  if (!confirmed) return;
-
-  try {
-    await deleteReportApi(selectedReport.value.id);
-    reports.value = reports.value.filter((report) => report.id !== selectedReport.value.id);
-    selectedReport.value = reports.value[0] || null;
-  } catch (error) {
-    emit('warning', error.message);
-  }
-};
-
-watch(() => props.threadId, () => {
-  if (reportScope.value === 'thread') loadReports(props.threadId);
-});
-watch(() => props.refreshRevision, () => loadReports(props.threadId));
-onMounted(() => loadReports(props.threadId));
+watch(
+  () => props.threadId,
+  () => {
+    thread.value = props.threadId
+    if (scope.value === 'thread') loadReports()
+  },
+)
+watch(
+  () => props.refreshRevision,
+  () => loadReports(),
+)
+onMounted(() => {
+  if (typeof route.query.reportId === 'string') {
+    loadReports(route.query.reportId).then(() => {
+      if (selected.value && String(selected.value.id) === route.query.reportId)
+        emit('thread-change', selected.value.threadId)
+    })
+  } else loadReports()
+})
+onUnmounted(() => {
+  latest++
+  clearTimeout(timer)
+})
 </script>
-

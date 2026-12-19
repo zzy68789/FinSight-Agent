@@ -416,6 +416,7 @@ public class AgentState {
         setBullBearResearch(null);
         for (String toolName : List.of(
                 "calculate_financial_metrics",
+                "decompose_profit_change",
                 "assess_financial_risk",
                 "build_bull_bear_cases",
                 "check_evidence_coverage"

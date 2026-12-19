@@ -22,7 +22,7 @@ public class ReportNumericFactVerifier {
     private static final BigDecimal ABSOLUTE_TOLERANCE = new BigDecimal("0.01");
     private static final BigDecimal RELATIVE_TOLERANCE = new BigDecimal("0.005");
     private static final Pattern FINANCIAL_NUMBER = Pattern.compile(
-            "(?<![\\d.])([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*(%|倍|亿元|万元|元)"
+            "(?<![\\d.])([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*(%|倍|亿元|万元|千元|元)"
     );
 
     /** 扫描正文并返回全部金融数字声明的支持情况。 */
@@ -104,6 +104,7 @@ public class ReportNumericFactVerifier {
         BigDecimal value = new BigDecimal(number.replace(",", ""));
         return switch (unit) {
             case "元" -> new ParsedNumber(value, "MONEY");
+            case "千元" -> new ParsedNumber(value.movePointRight(3), "MONEY");
             case "万元" -> new ParsedNumber(value.multiply(new BigDecimal("10000")), "MONEY");
             case "亿元" -> new ParsedNumber(value.multiply(new BigDecimal("100000000")), "MONEY");
             case "%" -> new ParsedNumber(value, "PERCENT");

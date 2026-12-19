@@ -1,10 +1,113 @@
-# FinSight Agent - A股/ETF 金融投研 Agent
+# FinSight Agent · 财报核验与研究工作台
 
-FinSight Agent 是金融投研专用系统，基于 **Spring Boot 3.4.3 + Java 17 + Vue 3**。本仓库不再维护通用 deep-research 编排链路，核心目标收束为：围绕 A 股和 ETF 代码生成可追踪、可回放、带证据账本和合规审查的研究辅助报告。
+**一段年报解读有五个数字。哪两个错了？能指出原表在哪一页吗？**
 
-系统保留 FinSight 中对金融链路仍有价值的基础设施：PDF/RAG 证据输入、Tavily 搜索封装、MySQL 持久化、Redis 运行态降级、ChromaDB 向量检索降级、用户登录、报告库、管理员后台和 SSE 流式推送。
+从粘贴一段话开始。FinSight 标出金额、单位、期间与同比方向的差异。点数字可查计算过程和 PDF 原页。两份年报若对同一个历史年度采用不同口径，工作台并排列出原报数、比较列与同比差异。需要留档时，用户可以运行带证据的研究任务，复核报告副本，导出 Word、PDF 或 Markdown。
 
-> 合规边界：报告统一标注“仅作研究辅助，不构成投资建议”。系统不做荐股、仓位建议、保证收益、自动交易或回测。
+![核验练习文本，给出两处差异、三项一致和利润拆解](docs/images/verification.png)
+
+Java 17 · Spring Boot 3.4.3 · MyBatis · MySQL 8.4 · Vue 3 · PDFBox · 可选本地 Qwen3。当前研究内核是单个有预算和工具白名单的 Research Agent。仓库仍保留 A 股及 ETF 的研究、用户隔离知识库和后台管理能力。
+
+> 仅作研究辅助，不构成投资建议。样例使用指定披露日的公开资料，不接收交易指令，不提供荐股、仓位建议、保证收益、自动交易或回测。
+
+## 五分钟体验
+
+1. **财报核验**　直接打开首页。贵州茅台 2025 年练习文本故意写错营业收入和归母净利润的同比方向。点击有差异的行，核对[年报第 6 页](https://static.cninfo.com.cn/finalpage/2026-04-17/1225114741.PDF#page=6)，试用定位、修正、撤销。把截止日从 2026-04-17 改到前一天，观察未披露状态。点击年度旁的链接图标可复制当前公司、年度和截止日，不包含原稿和问答。文本检查只覆盖已识别的数字，未核验的句子仍需人工阅读。
+2. **问年报**　试问「每一百元营业收入能留下多少归母利润？」。本机模型只提议选哪项计算，Java 校验问题范围、确定数据列并用 `BigDecimal` 计算。所选年报之外的问题可能被拒绝。[路由方法、降级与 56 道回归题](docs/年报问答评测.md)。
+3. **两期对照**　公开示例直接比较[海天味业 2024 年报第 7 页](https://static.cninfo.com.cn/finalpage/2025-04-03/1222994233.PDF#page=7)与[2025 年报第 8 页](https://static.cninfo.com.cn/finalpage/2026-03-27/1225038237.PDF#page=8)。仍是 2024 年的营业收入，两处基数相差 3,531,377.31 元。切换基数可见同比相差 0.0141 个百分点。系统不推断调整原因。
+4. **上传年报**　登录后上传[青岛啤酒 2025 年报](https://static.cninfo.com.cn/finalpage/2026-03-27/1225036286.PDF#page=5)。录入「营业收入 324.73 亿元。归母净利润 1 亿元。第一季度营业收入 1 亿元。」三句分别得到一致、有差异、待核实。上传核验按次使用，文件不进入知识库。单份不超过 20 MB，要求可抽取的中文文本和明确的表头。只读前 24 页主要会计数据表的三行及比较列。[原件清单与不支持的样本](docs/年报原件验证.md)。
+5. **研究工作台**　由首页「创建研究」进入，或在利润拆解处生成拆解报告。选择「启动研究」观察工具顺序，点击 `[E3]` 跳到证据，回放持久化事件。在「复核副本」交换两期数值、错配证据、按行修正，已归档报告保持不变。仅登录后可保存和查看个人报告。
+
+![同一年度的两份披露、调整数与同比差异](docs/images/comparison.png)
+
+## 本机启动
+
+先准备 Java 17、Maven 3.9、Node 22.12+、npm 和一个空的 MySQL 数据库。前后端分两个终端运行。开发服务器将同源 `/api` 转发给本机 8000 端口。完整配置见下方可展开的「数据库、Windows 启动与可选模型配置」。
+
+```sql
+CREATE DATABASE IF NOT EXISTS finsight DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+建议把开发库地址、授权给该库的数据库账号及随机生成的 `finsight.auth.token-secret` 写在仓库外、仅自己可读的 `$HOME/.config/finsight/local.properties`，替换下列占位符。保留默认 Flyway 迁移，勿连接现有生产库。可选在线 API 密钥仅通过对应的环境变量提供。
+
+```properties
+server.address=127.0.0.1
+spring.datasource.url=jdbc:mysql://127.0.0.1:3306/finsight?serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+spring.datasource.username=<local-user>
+spring.datasource.password=<local-password>
+finsight.auth.token-secret=<random-development-secret>
+```
+
+```sh
+# 终端一
+cd backend
+mvn spring-boot:run "-Dspring-boot.run.arguments=--spring.config.additional-location=file:$HOME/.config/finsight/local.properties"
+
+# 终端二，从仓库根目录开始
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+打开终端输出的前端地址。公开核验无需登录或外部 API Key。个人功能可在登录框内注册。Redis、ChromaDB、云模型、Tavily 和 TuShare 均可缺省。默认预置两家公司各两年摘录，原件下载仅用于额外验证。PDF 导出需要系统中的中文 TrueType 字体，也可以用 `finsight.export.font-path` 指定许可允许嵌入的 .ttf 文件。
+
+**可选本地问答**　在仓库根目录执行下列命令，再给本地配置增加 `finsight.filing-router.enabled=true` 并重启后端。从 `backend` 以外启动时须把 `finsight.filing-router.directory` 设为 `local-model` 的绝对路径。模型仅供财报问答，未配置在线 LLM 时研究报告走可复核的规则规划和模板。界面分别标出两种路径。
+
+```sh
+npm ci --prefix local-model --ignore-scripts
+node scripts/assets.mjs model
+node scripts/assets.mjs model --verify
+```
+
+## 从原始数据到报告
+
+```mermaid
+flowchart LR
+  A[公开摘录] --> T[证券和披露日检查]
+  P[上传原件] --> X[PDFBox 识别表头和列]
+  T --> V[金额与口径核对]
+  X --> V
+  X --> D[跨年比较]
+  Q[问年报] --> M[本机意图候选]
+  M --> V
+  T --> R[研究任务]
+  R --> E[证据账本]
+  E --> C[指标或两种顺序的利润拆解]
+  C --> G[引用与数字复核 · 合规 · 自动评测]
+  G -->|通过| S[冻结快照与报告]
+  S --> H[回放 · 复核副本 · 导出]
+```
+
+- `/api/filings` 提供公开摘录目录。`POST /api/filings/verify` 接收 `ticker`、`year`、`asOfDate`、`text`。`POST /api/filings/ask` 使用相同上下文和 `question`。若截止日早于披露日，核验不返回未披露的数字。
+- `POST /api/filings/document/verify`、`/document/ask` 接收 multipart 的 `file` 和 `text` 或 `question`。`POST /api/filings/document/compare` 用两个同名 `files`，按证券和报告年度重新排序。示例为 `GET /api/filings/reconciliation/example`。上传路径需要登录，和会重建知识库的 `/api/upload` 分开。
+- `POST /api/research-runs` 新增 `search_mode: "filing"` 与 `filing_year: 2025`。限定为公开目录的年度摘录，不强制调用外部数据源。`get_annual_filing` 绑定 12 条证据，常规年报对照产生 8 项指标。问题涉及拆解时改用 `decompose_profit_change`，共 13 项。仅对目录已有的财报生成这种报告。
+- `POST /api/research-runs/{taskId}/check-draft` 接收 `{"markdown":"..."}`，按当前账号、已冻结快照及已通过且未删除的原报告重新核对。返回出错行、分类和建议值，不写回原件。严格核验仅适用于系统的年报模板，任意格式文章请使用首页的局部核验。
+
+![已提交报告与执行轨迹](docs/images/research.png)
+
+[查看复核副本](docs/images/draft.png) · [问答示例](docs/images/question.png) · [可复跑的后端与端到端验证](docs/年报原件验证.md#如何复跑)
+
+### 留档后还能检查什么
+
+在「任务记录」按问题或状态筛选，展开工具耗时与原始日志。打开对应报告，在预览里点击 E3，会切到独立页并聚焦这条证据的披露日和原件页码。选择同一会话的早期版本作为基线，左侧是旧版，右侧是当前版本。超过 500 行会提示截断。
+
+![报告存档、原文与可跳转的证据](docs/images/archive.png)
+
+### 如果研究到一半，服务重启了
+
+[打开五组进程中断实录](docs/recovery/index.html) · [实验步骤与逐项断言](docs/进程中断恢复.md)。下载后直接用浏览器打开 `docs/recovery/index.html`，无须启动数据库。选择「写入报告时」，从序号 15 向后看。审核通过时数据库还没有正式报告。进程重启后，研究从最近完整轮次继续，重做综合和审核，最后只保存一份报告。
+
+![两次执行的事件与中断位置](docs/images/recovery.png)
+
+## 验证与局限
+
+- [年报原件验证](docs/年报原件验证.md)中 16 份 PDF 有 15 份满足提取条件。扫描件、表格跨页、单位或表头无法确认的资料须人工处理。这些文件参与了适配，不能用它们估计任意年报的通过率。
+- [报告审查回归](backend/src/test/java/com/zzy/finsight/component/review/AnnualReportGateTest.java)覆盖对调本期和上期、方向错误、引用错位等情况。副本复核只能核对指定结构，不能判断所有文字是否真实。
+- [中断演练](scripts/check-restart.mjs)覆盖装有合成历史数据的 V1 库升级、两个真实写入点中断、工具额度用尽、三次中断和两个进程接管。外部系统可能已收到中断前的请求，恢复时仍可能再次访问。
+- [完整集成检查](scripts/check-local.mjs)需要独立的开发库，会创建临时测试用户和研究任务。外部数据源及在线模型需单独验证。
+
+<details>
+<summary><strong>完整功能、Agent 循环与目录结构</strong></summary>
 
 ## 功能特性
 
@@ -118,6 +221,11 @@ FinSight-Agent/
 └── README.md
 ```
 
+</details>
+
+<details>
+<summary><strong>数据库、Windows 启动与可选模型配置</strong></summary>
+
 ## 快速启动
 
 ### 1. 准备 MySQL
@@ -205,11 +313,7 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-前端默认请求：
-
-```text
-http://localhost:8000/api
-```
+前端使用相对路径 `/api`，开发和预览环境默认代理到 `http://127.0.0.1:8000/api`。
 
 ## 环境变量
 
@@ -228,6 +332,11 @@ $env:TUSHARE_API_KEY="your_tushare_token"
 `InvestmentReportWriter` 会使用 SMART 模型增强确定性报告草稿。LLM 只能改写叙述，引用、指标公式和风险明细由 Java 覆盖回确定性内容；未配置 Key、请求失败或输出缺少必要章节时自动回退模板。报告源码中的 `FinSight generation-mode: llm` / `template-fallback` 可用于确认实际生成方式。离线 Judge 使用 `finsight.llm.judge-model`，未单独配置时默认与 SMART 模型同名，并记录模型、Token、结束原因和耗时。
 
 使用 TuShare 时，还需要在 `application.yml` 中把 `finsight.market.tushare.enabled` 改为 `true`。TuShare provider 只在 `hybrid` / `web` 股票报告模式下调用；`document` 模式不会访问外部行情接口。
+
+</details>
+
+<details>
+<summary><strong>HTTP、流式事件与数据库参考</strong></summary>
 
 ## API 说明
 
@@ -295,8 +404,8 @@ Accept: text/event-stream
 - `research_question`：必填，决定计划、证据需求和工具选择。
 - `as_of_date`、`time_horizon`：限定研究时点与观察区间。
 - `research_depth`：支持 `quick`、`standard`、`deep`，映射到服务端预算上限。
-- `search_mode`：支持 `document`、`hybrid`、`web`。
-- `budget`：可选且只能收紧服务端预算。
+- `search_mode`：支持 `document`、`hybrid`、`web` 和 `filing`（指定 `filing_year`）。
+- `budget` 可选，只能收紧服务端预算。示例中的 `max_turns`、`max_tool_calls`、`timeout_seconds` 和历史驼峰字段均可用。进程失联前已登记的调用也占用工具额度。
 
 Agent 重试与动态轨迹：
 
@@ -376,6 +485,11 @@ GET /api/admin/system/health
 - `app_user`：用户账号与角色。
 - `admin_audit_log`：管理员操作审计。
 
+</details>
+
+<details>
+<summary><strong>构建、离线回归与在线评审</strong></summary>
+
 ## 测试与构建
 
 后端测试：
@@ -385,7 +499,7 @@ cd backend
 mvn.cmd test
 ```
 
-测试套件包含 `MySqlPersistenceIntegrationTest`：Docker 可用时会启动 MySQL 8.4，真实执行 Flyway V1→V7，并验证 Agent turn、tool call、Checkpoint、任务租约、Planner 遥测与 turn 关联、事件 outbox 和报告租户隔离；未启动 Docker 时该用例会明确跳过。
+测试套件包含 `MySqlPersistenceIntegrationTest`：Docker 可用时会启动 MySQL 8.4，真实执行 Flyway V1→V7，并验证 Agent turn、tool call、Checkpoint、任务租约、Planner 遥测与 turn 关联、事件 outbox 和报告租户隔离；未启动 Docker 时可按[本机数据库验证](docs/年报原件验证.md#如何复跑)选择独立实例，均未配置则跳过。
 
 确定性离线评测与显式基线更新：
 
@@ -417,10 +531,12 @@ cd frontend
 npm.cmd run build
 ```
 
+</details>
+
 ## 当前边界
 
-- 当前仓库聚焦金融投研报告 Agent，不再对外提供通用 `/api/chat` deep-research 链路。
+- 当前仓库聚焦财报核验与研究报告，通用 `/api/chat` 入口已移除。
 - 第一版是单体受约束 Agent，不引入 Supervisor、多 Agent、SQL/反射工具、交易执行、仓位建议或回测能力。
 - 未配置真实 LLM 时 Planner 会明确标记 `DETERMINISTIC_FALLBACK`；该模式用于本地可运行和机制测试，不代表已经验证真实模型的规划质量。
 - TuShare 真实 token、缓存、限速、接口权限错误提示仍需继续硬化；ETF `total_netasset` 展示单位也需真实数据复核。
-- ETF 持仓、跟踪误差、申赎清单、普通股票行情图、高级技术指标、风险裁判、评测趋势管理页面和真实 MySQL 迁移集成实跑属于后续增强。事件 outbox 死信当前只有数据库状态，仍需运维告警和管理入口；按任务轮询续传也需多实例压力测试后再决定是否引入通知通道。
+- ETF 持仓、跟踪误差、申赎清单、普通股票行情图、高级技术指标、风险裁判、评测趋势管理页面、更多旧库变体升级和多实例并发容量验证属于后续增强。事件 outbox 死信当前只有数据库状态，仍需运维告警和管理入口；按任务轮询续传也需多实例压力测试后再决定是否引入通知通道。

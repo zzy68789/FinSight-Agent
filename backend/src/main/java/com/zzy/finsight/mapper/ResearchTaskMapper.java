@@ -228,7 +228,15 @@ public interface ResearchTaskMapper {
             @Param("taskId") long taskId
     );
 
-    List<TaskExecutionRecord> findStaleAgentRunning(
+    /** 锁定最后一次尝试仍然超时的任务，处理扫描后心跳已更新的竞争。 */
+    Optional<Long> lockExhaustedLease(
+            @Param("taskId") long taskId,
+            @Param("leaseOwner") String leaseOwner,
+            @Param("heartbeatBefore") LocalDateTime heartbeatBefore
+    );
+
+    /** 扫描执行中、尚未领取与等待重试的过期研究任务。 */
+    List<TaskExecutionRecord> findStaleAgentTasks(
             @Param("heartbeatBefore") LocalDateTime heartbeatBefore,
             @Param("limit") int limit
     );

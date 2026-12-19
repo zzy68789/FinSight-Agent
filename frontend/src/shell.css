@@ -1,0 +1,311 @@
+:root {
+  --fs-ink: #172b26;
+  --fs-muted: #60736c;
+  --fs-edge: #dae4df;
+  --fs-green: #066451;
+  --fs-wrong: #b74425;
+  --fs-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --fs-numeric: 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color-scheme: light;
+}
+.fs-shell {
+  min-height: 100dvh;
+  background: #f4f7f5;
+  color: var(--fs-ink);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  line-height: 1.5;
+}
+.fs-shell button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+.fs-shell :is(button, a, summary, select, input, textarea):focus-visible {
+  outline: 2px solid #2b8c73;
+  outline-offset: 3px;
+}
+.fs-page {
+  width: min(100% - 10vw, 1240px);
+  margin-inline: auto;
+}
+.fs-header {
+  background: #0c332e;
+  color: white;
+  position: sticky;
+  top: 0;
+  z-index: 35;
+}
+.fs-top,
+.fs-logo,
+.fs-top nav,
+.user-menu,
+.user-menu button,
+.fs-row,
+.fs-icon,
+.fs-link,
+.fs-btn,
+.fs-toast {
+  display: flex;
+  align-items: center;
+}
+.fs-top {
+  min-height: 66px;
+  gap: clamp(25px, 4.8vw, 78px);
+}
+.fs-logo {
+  font-size: 23px;
+  letter-spacing: -0.9px;
+  font-weight: 650;
+  gap: 9px;
+}
+.fs-logo img {
+  border-radius: 8px;
+}
+.fs-top nav {
+  align-self: stretch;
+  gap: clamp(20px, 2.5vw, 42px);
+}
+.fs-top nav button {
+  position: relative;
+  font-size: 14px;
+  color: #bbd1ca;
+  align-self: stretch;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.fs-top nav button:is([aria-current], :hover) {
+  color: white;
+}
+.fs-top nav button[aria-current]::after {
+  content: '';
+  height: 3px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #8ddbbc;
+}
+.user-menu {
+  margin-left: auto;
+  gap: 8px;
+  font-size: 14px;
+}
+.user-menu span {
+  max-width: 11ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.user-menu button {
+  justify-content: center;
+  border-radius: 7px;
+  min-width: 34px;
+  min-height: 34px;
+  color: #d9ebe6;
+}
+.user-menu .account-btn {
+  padding-inline: 14px;
+  gap: 7px;
+  border: 1px solid #50716a;
+  font-size: 14px;
+  color: #eff9f5;
+}
+.fs-top button:focus-visible {
+  outline-color: #9aebcb;
+  outline-offset: 1px;
+}
+.user-menu button:hover {
+  background: #285048;
+}
+.fs-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-btn {
+  gap: 8px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.35;
+  border: 1px solid #cadbd3;
+  color: var(--fs-green);
+  border-radius: 8px;
+  padding: 7px 16px;
+  min-height: 40px;
+  transition: background 0.15s;
+}
+.fs-btn:not(:disabled):hover {
+  background: #f3f9f6;
+}
+.fs-primary {
+  background: #096954;
+  border-color: #096954;
+  color: white;
+}
+.fs-primary:not(:disabled):hover {
+  background: #075241;
+}
+.fs-primary:active:not(:disabled) {
+  background: #0a4538;
+}
+.fs-link {
+  gap: 5px;
+  color: var(--fs-green);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 550;
+  min-height: 29px;
+}
+.fs-link.secondary,
+.fs-icon {
+  color: var(--fs-muted);
+}
+.fs-link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: #04483a;
+}
+.fs-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  justify-content: center;
+}
+.fs-icon:hover {
+  background: #edf4f0;
+  color: var(--fs-green);
+}
+.fs-toast {
+  position: fixed;
+  top: 78px;
+  z-index: 99;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  gap: 10px;
+  border: 1px solid #ecc5b5;
+  background: #fff7ec;
+  font-size: 14px;
+  padding: 8px 10px 8px 15px;
+  color: #77381c;
+  border-radius: 7px;
+  box-shadow: 0 4px 18px #52341214;
+}
+.fs-shell dialog::backdrop {
+  background: rgb(9 36 31 / 0.36);
+}
+body:has(.fs-shell dialog[open]) {
+  overflow: hidden;
+}
+.fs-shell .workspace-main {
+  color: #172b26;
+}
+@media (max-width: 1109px) {
+  .fs-page {
+    width: calc(100% - 48px);
+  }
+}
+@media (max-width: 1040px) {
+  .fs-top {
+    gap: 24px;
+  }
+  .fs-top nav {
+    gap: 18px;
+  }
+  .user-menu span {
+    max-width: 7ch;
+  }
+}
+@media (max-width: 925px) {
+  .fs-top {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+  }
+  .fs-logo {
+    font-size: 21px;
+    min-height: 54px;
+    justify-self: start;
+  }
+  .fs-logo img {
+    width: 29px;
+    height: 29px;
+  }
+  .user-menu {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .fs-top nav {
+    min-width: 0;
+    grid-row: 2;
+    grid-column: 1/-1;
+    align-self: auto;
+    gap: 22px;
+    overflow: auto;
+    justify-content: space-between;
+    scrollbar-width: none;
+  }
+  .fs-top nav button {
+    font-size: 14px;
+    height: 42px;
+  }
+  .user-menu .account-btn {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .fs-page {
+    width: calc(100% - 32px);
+  }
+}
+.nav-compact {
+  display: none;
+}
+@media (max-width: 510px) {
+  .fs-top nav {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 0;
+    overflow: visible;
+  }
+  .fs-top nav button {
+    min-width: 0;
+  }
+  .nav-compact {
+    display: inline;
+  }
+  .nav-full {
+    display: none;
+  }
+}
+@media (max-width: 410px) {
+  .fs-top nav button {
+    font-size: 13px;
+  }
+  .user-menu {
+    gap: 2px;
+    font-size: 13px;
+  }
+  .user-menu span {
+    max-width: 8ch;
+  }
+}
+@media (max-width: 359px) {
+  .fs-page {
+    width: calc(100% - 24px);
+  }
+  .user-menu span {
+    max-width: 6ch;
+  }
+}
+
+.fs-panel {
+  background: white;
+  min-width: 0;
+  border: 1px solid var(--fs-edge);
+  border-radius: 13px;
+  box-shadow:
+    0 2px 4px #13291f04,
+    0 1px 2px #13291f03;
+}

@@ -122,13 +122,26 @@
         WHERE id = #{taskId} AND status = #{expectedStatus} AND attempt_count &lt; 3
     </update>
 
+    <sql id="staleAgent">
+        runtime_type = 'RESEARCH_AGENT'
+        AND (
+          (status = 'RUNNING' AND COALESCE(heartbeat_at, updated_at) &lt; #{heartbeatBefore})
+          OR (status IN ('CREATED', 'RETRYING') AND attempt_count &lt; 3 AND updated_at &lt; #{heartbeatBefore})
+        )
+    </sql>
+
+    <select id="lockExhaustedLease" resultType="long">
+        SELECT lease_epoch FROM research_task
+        WHERE id = #{taskId} AND runtime_type = 'RESEARCH_AGENT'
+          AND status = 'RUNNING' AND lease_owner = #{leaseOwner} AND attempt_count &gt;= 3
+          AND COALESCE(heartbeat_at, updated_at) &lt; #{heartbeatBefore}
+        FOR UPDATE
+    </select>
+
     <update id="updateStaleRetrying">
         UPDATE research_task
         SET status = 'RETRYING', stage = 'RETRYING', lease_owner = NULL, lease_until = NULL, updated_at = #{now}
-        WHERE id = #{taskId}
-          AND status = 'RUNNING'
-          AND attempt_count &lt; 3
-          AND COALESCE(heartbeat_at, updated_at) &lt; #{heartbeatBefore}
+        WHERE id = #{taskId} AND attempt_count &lt; 3 AND <include refid="staleAgent"/>
     </update>
 
     <select id="findExecution" resultMap="executionResult">
@@ -138,13 +151,11 @@
         WHERE owner_id = #{ownerId} AND id = #{taskId}
     </select>
 
-    <select id="findStaleAgentRunning" resultMap="executionResult">
+    <select id="findStaleAgentTasks" resultMap="executionResult">
         SELECT id, owner_id, thread_id, status, stage, attempt_count, request_payload,
                last_error, heartbeat_at, lease_owner, lease_until, updated_at
         FROM research_task
-        WHERE status = 'RUNNING'
-          AND runtime_type = 'RESEARCH_AGENT'
-          AND COALESCE(heartbeat_at, updated_at) &lt; #{heartbeatBefore}
+        WHERE <include refid="staleAgent"/>
         ORDER BY updated_at ASC
         LIMIT #{limit}
     </select>

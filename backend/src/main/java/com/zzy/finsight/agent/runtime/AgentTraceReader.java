@@ -1,5 +1,7 @@
 package com.zzy.finsight.agent.runtime;
 
+import com.zzy.finsight.domain.ResearchNotFoundException;
+
 import com.zzy.finsight.domain.TaskExecutionRecord;
 import com.zzy.finsight.dto.agent.ResearchRunTraceResponse;
 import com.zzy.finsight.mapper.AgentRuntimeMapper;
@@ -34,7 +36,7 @@ public class AgentTraceReader {
     /** 查询指定用户任务的 Planner 与工具调用轨迹。 */
     public ResearchRunTraceResponse get(long ownerId, long taskId) {
         TaskExecutionRecord task = taskMapper.findExecution(ownerId, taskId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到 Research Agent 任务"));
+                .orElseThrow(() -> new ResearchNotFoundException("未找到 Research Agent 任务"));
         var plannerCalls = plannerCallMapper.findByTaskId(taskId);
         return new ResearchRunTraceResponse(
                 taskId,

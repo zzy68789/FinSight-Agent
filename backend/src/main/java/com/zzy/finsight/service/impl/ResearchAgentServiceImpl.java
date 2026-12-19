@@ -1,5 +1,7 @@
 package com.zzy.finsight.service.impl;
 
+import com.zzy.finsight.domain.ResearchNotFoundException;
+
 import com.zzy.finsight.agent.event.AgentEventListener;
 import com.zzy.finsight.agent.event.AgentEvent;
 import com.zzy.finsight.agent.event.AgentEventStreamModule;
@@ -66,7 +68,7 @@ public class ResearchAgentServiceImpl implements ResearchAgentService {
     @Override
     public void retry(long ownerId, long taskId) {
         TaskExecutionRecord task = taskMapper.findExecution(ownerId, taskId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到 Research Agent 任务"));
+                .orElseThrow(() -> new ResearchNotFoundException("未找到 Research Agent 任务"));
         if (!RETRYABLE_STATUSES.contains(task.status())) {
             throw new IllegalStateException("仅失败或证据不足的 Agent 任务允许重试");
         }
@@ -90,7 +92,7 @@ public class ResearchAgentServiceImpl implements ResearchAgentService {
     @Override
     public SseEmitter subscribe(long ownerId, long taskId, long afterSequence) {
         TaskExecutionRecord task = taskMapper.findExecution(ownerId, taskId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到 Research Agent 任务"));
+                .orElseThrow(() -> new ResearchNotFoundException("未找到 Research Agent 任务"));
         boolean terminal = Set.of("COMPLETED", "FAILED", "INSUFFICIENT_EVIDENCE")
                 .contains(task.status());
         return eventStreamModule.subscribe(taskId, afterSequence, terminal);

@@ -1,8 +1,6 @@
 package com.zzy.finsight.agent.runtime;
 
-import com.zzy.finsight.agent.event.AgentEventListener;
 import com.zzy.finsight.domain.TaskExecutionRecord;
-import com.zzy.finsight.infrastructure.serialization.ResearchRunRequestCodec;
 import com.zzy.finsight.mapper.ResearchTaskMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,43 +19,31 @@ import java.util.concurrent.RejectedExecutionException;
 public class AgentRunRecoveryScheduler {
     private final ResearchTaskMapper taskMapper;
     private final DurableAgentRunner runner;
-    private final ResearchRunRequestCodec requestCodec;
     private final ExecutorService executorService;
     private final Duration staleAfter;
 
     public AgentRunRecoveryScheduler(
             ResearchTaskMapper taskMapper,
             DurableAgentRunner runner,
-            ResearchRunRequestCodec requestCodec,
             @Qualifier("agentExecutor") ExecutorService executorService,
             @Value("${finsight.agent.recovery-stale-after:PT5M}") Duration staleAfter
     ) {
         this.taskMapper = taskMapper;
         this.runner = runner;
-        this.requestCodec = requestCodec;
         this.executorService = executorService;
         this.staleAfter = staleAfter == null || staleAfter.isZero() || staleAfter.isNegative()
                 ? Duration.ofMinutes(5) : staleAfter;
     }
 
-    /** 每分钟扫描一次停滞任务，最多领取十条并交给有界执行器恢复。 */
+    /** 每次扫描最多十条停滞任务。执行器满时保留旧状态，留给下一次扫描。 */
     @Scheduled(fixedDelayString = "${finsight.agent.recovery-interval-ms:60000}")
     public void recover() {
         LocalDateTime heartbeatBefore = LocalDateTime.now().minus(staleAfter);
-        for (TaskExecutionRecord task : taskMapper.findStaleAgentRunning(heartbeatBefore, 10)) {
-            if (!taskMapper.markStaleRetrying(task.id(), heartbeatBefore)) {
-                continue;
-            }
+        for (TaskExecutionRecord task : taskMapper.findStaleAgentTasks(heartbeatBefore, 10)) {
             try {
-                executorService.submit(() -> runner.runExisting(
-                        task.ownerId(),
-                        task.id(),
-                        task.threadId(),
-                        requestCodec.fromJson(task.requestPayload()),
-                        AgentEventListener.noop()
-                ));
+                executorService.execute(() -> runner.recoverStale(task, heartbeatBefore));
             } catch (RejectedExecutionException exception) {
-                taskMapper.finishAgent(task.id(), "FAILED", "QUEUE_REJECTED", "Agent 恢复队列已满");
+                break;
             }
         }
     }

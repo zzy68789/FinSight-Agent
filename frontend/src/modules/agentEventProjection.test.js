@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAgentEventProjection, reduceAgentEvent, replayAgentEvents } from './agentEventProjection.js';
 
+test('断线重连后区分任务恢复和首次创建，保留计划和调用成本', () => {
+  const start = { step: 'run_created', data: { taskId: 17, sequence: 1, budget: { maxToolCalls: 6 } } };
+  const plan = { step: 'plan_created', data: { taskId: 17, sequence: 2, plan: { goal: '核验年报' } } };
+  const resume = { step: 'run_created', data: { taskId: 17, sequence: 3, resumed: true, toolCallCount: 2 } };
+  const state = replayAgentEvents([start, plan, resume, resume]);
+  assert.equal(state.plan.goal, '核验年报');
+  assert.equal(state.budget.maxToolCalls, 6);
+  assert.equal(state.currentStep, 'run_resumed');
+  assert.deepEqual(state.events.map(e => e.type), ['run_created', 'plan_created', 'run_resumed']);
+  assert.match(state.events.at(-1).summary, /已登记 2 次/);
+  assert.match(state.logs.at(-1), /已恢复/);
+  const retried = replayAgentEvents([
+    start,
+    { step: 'run_stopped', data: { taskId: 17, sequence: 2, reason: '上次失败' } },
+    resume
+  ]);
+  assert.equal(retried.stopReason, '');
+});
+
 test('重复 SSE 事件保持幂等', () => {
   const event = { step: 'tool_completed', data: { eventId: 'e-1', toolName: 'resolve_security', summary: '完成' } };
   const once = reduceAgentEvent(createAgentEventProjection(), event);

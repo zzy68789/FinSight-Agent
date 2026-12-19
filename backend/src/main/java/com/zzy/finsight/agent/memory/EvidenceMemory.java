@@ -76,9 +76,15 @@ public class EvidenceMemory {
         EtfDeepData etfDeepData = collection != null && collection.etfDeepData() != null
                 ? collection.etfDeepData()
                 : current == null ? null : current.etfDeepData();
+        // 年报的会计期末与可获取它的披露日不同，截止日仍保留在请求中。
+        String period = state.getRequest().getAsOfDate().toString();
+        if ("filing".equals(state.getRequest().getSearchMode())) {
+            period = unique.values().stream().filter(FinancialEvidenceItem::effective)
+                    .map(FinancialEvidenceItem::reportPeriod).max(String::compareTo).orElse(period);
+        }
         FinancialSnapshot updated = new FinancialSnapshot(
                 state.getSubject(),
-                state.getRequest().getAsOfDate().toString(),
+                period,
                 state.getRequest().getSearchMode(),
                 List.copyOf(unique.values()),
                 stages,

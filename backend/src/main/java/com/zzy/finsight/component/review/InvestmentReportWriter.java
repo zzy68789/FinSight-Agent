@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
  */
 @Component
 public class InvestmentReportWriter {
-    public static final String WRITER_VERSION = "investment-report-writer-v7-source-arbitration";
+    public static final String WRITER_VERSION = "investment-report-writer-v9-profit-bridge";
     private static final Logger log = LoggerFactory.getLogger(InvestmentReportWriter.class);
     private static final String CITATION_HEADING = "## 引用与数据快照";
     private static final String GENERATION_MODE_PREFIX = "<!-- FinSight generation-mode: ";
@@ -93,6 +93,10 @@ public class InvestmentReportWriter {
         String deterministicReport = withResearchQuestion(writeDeterministic(
                 snapshot, metrics, riskAssessment, bullBearResearch, previousReview
         ), researchQuestion);
+        // 冻结年报要求正文可逐字复现，保留模型规划能力，叙述由确定性比较生成。
+        if ("filing".equals(snapshot.searchMode())) {
+            return withGenerationMode(deterministicReport, "filing-comparison");
+        }
         try {
             String generatedReport = llmClient.generate(
                     buildPrompt(deterministicReport, snapshot, researchQuestion),
@@ -119,6 +123,12 @@ public class InvestmentReportWriter {
             CitationReviewResult previousReview
     ) {
         StockSubject subject = snapshot.subject();
+        if ("filing".equals(snapshot.searchMode())) {
+            var report = new StringBuilder(AnnualReportNarrative.write(snapshot, metrics, riskAssessment));
+            appendBullBearSection(report, bullBearResearch);
+            appendCitationSection(report, snapshot, metrics, riskAssessment);
+            return report.toString();
+        }
         if (subject.isEtf()) {
             return writeEtfReport(snapshot, metrics, riskAssessment, bullBearResearch, previousReview);
         }
@@ -241,7 +251,8 @@ public class InvestmentReportWriter {
         if (firstParagraphEnd < 0) {
             return report;
         }
-        String focus = "\n\n> 本次研究问题：" + researchQuestion.strip().replaceAll("\\s+", " ") + "。";
+        String question = researchQuestion.strip().replaceAll("\\s+", " ");
+        String focus = "\n\n> 本次研究问题：" + question + (question.matches(".*[。？！.!?]$") ? "" : "。");
         return report.substring(0, firstParagraphEnd) + focus + report.substring(firstParagraphEnd);
     }
 
@@ -550,6 +561,11 @@ public class InvestmentReportWriter {
         report.append("## 引用与数据快照\n\n");
         int index = 1;
         for (FinancialEvidenceItem item : snapshot.evidenceItems()) {
+            if ("CNINFO_ANNUAL".equals(item.sourceType())) {
+                report.append("- [E").append(index++).append("] ").append(item.excerpt())
+                        .append(" [查看原件](").append(item.url()).append(")\n");
+                continue;
+            }
             report.append("- [E").append(index++).append("] ")
                     .append(item.sourceType()).append(" / ")
                     .append(item.sourceName()).append(" / ")
@@ -568,8 +584,9 @@ public class InvestmentReportWriter {
             report.append("- ").append(metric.metricName()).append("：")
                     .append(metric.status()).append("，")
                     .append(metric.formula()).append("，")
-                    .append(metric.displayValue()).append("，证据字段：")
-                    .append(String.join(", ", metric.evidenceRefs()))
+                    .append(metric.displayValue())
+                    .append("filing".equals(snapshot.searchMode()) ? " " + citationRefs(snapshot, metric.evidenceRefs())
+                            : "，证据字段：" + String.join(", ", metric.evidenceRefs()))
                     .append(metric.reason().isBlank() ? "" : "，原因：" + metric.reason())
                     .append("\n");
         }

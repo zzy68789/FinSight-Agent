@@ -1,0 +1,305 @@
+.register-grid {
+  display: grid;
+  grid-template-columns: clamp(305px, 30%, 360px) minmax(0, 1fr);
+  padding-block: 31px;
+  gap: 22px;
+  align-items: start;
+  font-variant-numeric: tabular-nums;
+}
+.register-list {
+  position: sticky;
+  top: 90px;
+  max-height: calc(100dvh - 110px);
+  overflow: auto;
+}
+.register-filters {
+  padding: 20px 22px 17px;
+  display: grid;
+  gap: 14px;
+}
+.register-grid h1,
+.register-top h2 {
+  color: var(--fs-ink);
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  font-weight: 650;
+}
+.register-filters h1 span {
+  font: 14px var(--fs-mono);
+  color: var(--fs-muted);
+  margin-left: 5px;
+}
+.register-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 8px;
+  padding: 3px;
+  background: #eef3ef;
+}
+.register-switch button {
+  color: #50695e;
+  min-height: 32px;
+  font-size: 14px;
+}
+.register-switch button[aria-pressed='true'] {
+  color: var(--fs-green);
+  font-weight: 600;
+  background: white;
+  box-shadow: 0 1px 3px #233a3020;
+  border-radius: 6px;
+}
+.register-search,
+.register-filters select {
+  border: 1px solid #cadbd3;
+  background: white;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 3px 0 11px;
+  font-size: 14px;
+}
+.register-search input {
+  min-width: 0;
+  flex: 1;
+  min-height: 36px;
+}
+.register-search input:focus-visible {
+  outline: none;
+}
+.register-search:focus-within {
+  outline: 2px solid #2b8c73;
+  outline-offset: 2px;
+}
+.register-search input::placeholder {
+  color: #63766e;
+}
+.register-filters select {
+  width: 100%;
+  color: #355348;
+}
+.register-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.register-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--fs-green);
+}
+.register-caption,
+.register-pages,
+.register-meta {
+  font-size: 13px;
+  color: var(--fs-muted);
+}
+.register-items {
+  display: grid;
+}
+.register-choice {
+  padding: 18px 22px;
+  border-top: 1px solid var(--fs-edge);
+  text-align: left;
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.register-choice[aria-pressed='true'] {
+  background: #e6f4ed;
+}
+.register-choice:hover {
+  background: #f1f7f4;
+}
+.register-choice strong {
+  font-weight: 600;
+  font-size: 15px;
+  color: #153f33;
+}
+.register-question {
+  font-size: 14px;
+  color: #536860;
+  line-height: 1.65;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.register-choice .register-meta {
+  font-size: 12px;
+  color: #516960;
+}
+.record-pass,
+.register-confirm {
+  color: var(--fs-green);
+}
+.register-pages {
+  padding: 10px 20px;
+  border-top: 1px solid var(--fs-edge);
+}
+.register-grid .gold {
+  color: #986619;
+  flex-shrink: 0;
+}
+.register-top,
+.register-paper {
+  padding: 24px clamp(20px, 2.6vw, 36px);
+  overflow-wrap: anywhere;
+}
+.register-top {
+  border-bottom: 1px solid var(--fs-edge);
+  padding-block: 21px 15px;
+}
+.register-top > .fs-row {
+  flex-wrap: wrap;
+}
+.register-top .fs-btn {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 7px 13px;
+}
+.register-top .register-caption {
+  margin-top: 6px;
+}
+.register-actions,
+.register-downloads {
+  display: flex;
+  align-items: center;
+  gap: 6px 21px;
+  flex-wrap: wrap;
+}
+.register-actions {
+  margin-top: 13px;
+}
+.register-actions button {
+  font-size: 14px;
+}
+.register-grid .register-actions button:disabled {
+  opacity: 1;
+  color: #53695f;
+  cursor: wait;
+}
+.register-actions .delete {
+  margin-left: auto;
+  color: #a64029;
+}
+.register-downloads {
+  color: #426458;
+  gap: 13px;
+}
+.register-confirm {
+  font-size: 13px;
+  margin-top: 9px;
+}
+.register-empty {
+  padding: 40px 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--fs-muted);
+  line-height: 1.75;
+}
+.register-empty .fs-link {
+  margin: 8px auto;
+}
+.register-grid .error {
+  color: var(--fs-wrong);
+}
+.register-grid .register-detail:focus {
+  outline: none;
+}
+.register-paper .fs-evidence-ref {
+  background: #e5f5ed;
+  text-decoration: none;
+  padding: 3px 5px;
+  margin: 0 2px;
+  font-size: 12px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.register-paper .fs-evidence-ref:hover {
+  background: #cde8df;
+}
+.register-trace {
+  color: var(--fs-green);
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.task-query {
+  font-size: 16px;
+  margin-block: 15px 6px;
+  font-weight: 550;
+  line-height: 1.7;
+}
+.record-logs {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.record-logs summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: var(--fs-green);
+}
+.record-logs pre {
+  padding: 12px;
+  background: #f6f8f7;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 320px;
+  font-size: 12px;
+}
+@media (max-width: 840px) {
+  .register-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 19px;
+  }
+  .register-list {
+    position: static;
+    max-height: none;
+  }
+  .register-items {
+    max-height: 330px;
+    overflow: auto;
+  }
+  .register-top,
+  .register-paper,
+  .register-filters,
+  .register-choice {
+    padding: 17px;
+  }
+  .register-actions {
+    gap: 7px 16px;
+  }
+  .register-actions button {
+    min-height: 32px;
+  }
+  .register-grid .register-actions button:disabled {
+  opacity: 1;
+  color: #53695f;
+  cursor: wait;
+}
+.register-actions .delete {
+    margin-left: 0;
+  }
+  .register-detail.run-panel {
+    min-height: 160px;
+  }
+  .register-search input,
+  .register-filters select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 400px) {
+  .register-actions button {
+    font-size: 13px;
+  }
+  .register-actions {
+    gap: 6px 12px;
+  }
+  .register-top h2 {
+    font-size: 17px;
+  }
+}

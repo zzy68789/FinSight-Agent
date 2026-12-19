@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zzy.finsight.agent.memory.AgentState;
+import com.zzy.finsight.agent.tool.AnnualFilingTool;
+import com.zzy.finsight.agent.tool.ProfitBridgeTool;
+import com.zzy.finsight.agent.tool.EvidenceSourcePolicy;
 import com.zzy.finsight.agent.tool.ResearchToolRegistry;
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.dto.agent.ResearchRunRequest;
@@ -24,7 +27,7 @@ import java.util.Set;
  */
 @Component
 public class ResearchPlanner {
-    public static final String PLANNER_VERSION = "research-planner-v3-feedback-aware-routing";
+    public static final String PLANNER_VERSION = "research-planner-v5-profit-bridge";
     private static final int MAX_STRUCTURE_ATTEMPTS = 2;
     private final LlmClient llmClient;
     private final ObjectMapper objectMapper;
@@ -44,7 +47,7 @@ public class ResearchPlanner {
                 {"goal":"...","hypotheses":["..."],"requiredEvidence":["..."],"completedItems":[],"unresolvedQuestions":["..."],"plannerMode":"LLM","version":"%s"}
                 研究请求：%s
                 可用工具：%s
-                """.formatted(PLANNER_VERSION, json(request), json(registry.catalog()));
+                """.formatted(PLANNER_VERSION, json(request), json(registry.catalogFor(request)));
         try {
             StructuredGeneration<ResearchPlan> generation = generateStructured(
                     prompt, ResearchPlan.class, modelPolicy.select("CREATE_PLAN", null)
@@ -67,7 +70,7 @@ public class ResearchPlanner {
                 如果 evidenceRecovery.status=PENDING，下一步必须调用 producesEvidence=true 的工具，并且相对 toolInvocationHistory 更换数据源或 arguments；不得继续综合、计算指标或原样重复检索。
                 当前状态：%s
                 可用工具：%s
-                """.formatted(json(PlannerContextProjection.from(state)), json(registry.catalog()));
+                """.formatted(json(PlannerContextProjection.from(state)), json(registry.catalogFor(state.getRequest())));
         try {
             StructuredGeneration<AgentAction> generation = generateStructured(
                     prompt, AgentAction.class, modelPolicy.select("NEXT_ACTION", state)
@@ -95,7 +98,7 @@ public class ResearchPlanner {
                 """.formatted(
                 PLANNER_VERSION,
                 json(PlannerContextProjection.from(state)),
-                json(registry.catalog())
+                json(registry.catalogFor(state.getRequest()))
         );
         try {
             StructuredGeneration<ResearchPlan> generation = generateStructured(
@@ -269,6 +272,10 @@ public class ResearchPlanner {
         String question = request.getResearchQuestion();
         List<String> hypotheses = new ArrayList<>();
         List<String> evidence = new ArrayList<>(List.of("证券主体信息", "可追溯原始证据", "确定性金融指标"));
+        if (ProfitBridgeTool.required(request)) {
+            hypotheses.add("改变营业收入和归母净利率的替换顺序可能改变分项贡献，两项之和应与利润差额一致");
+            evidence.add("同一份年报内上下两期的营业收入与归母净利润");
+        }
         if (containsAny(question, "风险", "波动", "下跌", "偿债")) {
             hypotheses.add("当前财务或市场证据可能暴露需要优先复核的风险因素");
             evidence.add("风险维度与行情观察");
@@ -305,7 +312,8 @@ public class ResearchPlanner {
         String question = state.getRequest().getResearchQuestion().toLowerCase(Locale.ROOT);
         List<String> desiredProviders = desiredProviders(state.getRequest(), question);
         for (String tool : desiredProviders) {
-            if (!state.getCompletedTools().contains(tool)) {
+            if (!state.getCompletedTools().contains(tool)
+                        && EvidenceSourcePolicy.allows(tool, state.getRequest().getSearchMode())) {
                 return AgentAction.call(tool, "根据研究问题补充对应证据");
             }
         }
@@ -319,7 +327,8 @@ public class ResearchPlanner {
                     "retrieve_uploaded_reports",
                     "search_public_evidence"
             )) {
-                if (!state.getCompletedTools().contains(tool)) {
+                if (!state.getCompletedTools().contains(tool)
+                        && EvidenceSourcePolicy.allows(tool, state.getRequest().getSearchMode())) {
                     return AgentAction.call(tool, "当前有效证据不足，尝试补充其他允许来源");
                 }
             }
@@ -330,7 +339,8 @@ public class ResearchPlanner {
             );
         }
         if (state.getMetrics().isEmpty()) {
-            return AgentAction.call("calculate_financial_metrics", "用确定性代码计算关键金融数字");
+            return AgentAction.call(ProfitBridgeTool.metricTool(state.getRequest()), ProfitBridgeTool.required(state.getRequest())
+                    ? "先后替换收入与归母净利率，复核两种分解顺序" : "用确定性代码计算关键金融数字");
         }
         if (state.getRiskAssessment() == null) {
             return AgentAction.call("assess_financial_risk", "补齐最终报告需要的结构化风险判断");
@@ -359,13 +369,13 @@ public class ResearchPlanner {
         for (String toolName : candidates) {
             if (!availableEvidenceTools.contains(toolName)
                     || state.getCompletedTools().contains(toolName)
-                    || !allowedBySearchMode(toolName, state.getRequest().getSearchMode())) {
+                    || !EvidenceSourcePolicy.allows(toolName, state.getRequest().getSearchMode())) {
                 continue;
             }
             return AgentAction.call(toolName, "质量门禁要求切换到尚未使用的证据来源");
         }
         if (availableEvidenceTools.contains("search_public_evidence")
-                && !"document".equals(state.getRequest().getSearchMode())) {
+                && EvidenceSourcePolicy.allows("search_public_evidence", state.getRequest().getSearchMode())) {
             int recoveryNo = state.getEvidenceRecoveryDirective().recoveryNo();
             int attemptNo = state.getEvidenceRecoveryDirective().attempts().size() + 1;
             String issueFocus = String.join(" ", state.getEvidenceRecoveryDirective().issueCodes());
@@ -396,20 +406,11 @@ public class ResearchPlanner {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     }
 
-    private boolean allowedBySearchMode(String toolName, String searchMode) {
-        if ("get_company_profile".equals(toolName)) {
-            return true;
-        }
-        if ("document".equals(searchMode)) {
-            return "retrieve_uploaded_reports".equals(toolName);
-        }
-        if ("web".equals(searchMode)) {
-            return !"retrieve_uploaded_reports".equals(toolName);
-        }
-        return true;
-    }
-
+    /** 取数受请求范围限制；年报模式不合并主档、行情和网页证据。 */
     private List<String> desiredProviders(ResearchRunRequest request, String question) {
+        if ("filing".equals(request.getSearchMode())) {
+            return List.of(AnnualFilingTool.NAME);
+        }
         List<String> tools = new ArrayList<>();
         tools.add("get_company_profile");
         boolean financial = containsAny(question, "财务", "营收", "利润", "毛利", "现金流", "roe", "负债", "估值", "etf", "基金");

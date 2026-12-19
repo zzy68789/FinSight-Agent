@@ -1,5 +1,7 @@
 package com.zzy.finsight.agent.memory;
 
+import com.zzy.finsight.agent.planning.ResearchPlan;
+
 import java.util.List;
 import java.util.Set;
 
@@ -25,6 +27,7 @@ import java.util.Set;
  * @param stopReason 停止原因。
  * @param contextHash 请求上下文摘要。
  * @param plannerDegraded Planner 是否发生降级。
+ * @param plan 最近一次提交的研究计划。早期检查点没有这个字段。
  */
 public record AgentCheckpointState(
         long taskId,
@@ -45,7 +48,8 @@ public record AgentCheckpointState(
         String lastReviewReason,
         String stopReason,
         String contextHash,
-        boolean plannerDegraded
+        boolean plannerDegraded,
+        ResearchPlan plan
 ) {
     public AgentCheckpointState {
         threadId = safe(threadId);
@@ -79,7 +83,8 @@ public record AgentCheckpointState(
                 state.getLastReviewReason(),
                 state.getStopReason(),
                 state.getContextHash(),
-                state.isPlannerDegraded()
+                state.isPlannerDegraded(),
+                state.getPlan()
         );
     }
 
@@ -105,6 +110,7 @@ public record AgentCheckpointState(
         state.setStopReason(stopReason);
         state.setContextHash(contextHash);
         state.setPlannerDegraded(plannerDegraded);
+        state.setPlan(plan);
         return state;
     }
 

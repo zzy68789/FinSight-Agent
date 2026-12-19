@@ -9,6 +9,7 @@ import java.util.Optional;
  */
 public class AShareCompanyDirectory {
     private final Map<String, AShareCompanyProfile> profiles = Map.ofEntries(
+            Map.entry("000333", new AShareCompanyProfile("000333", "美的集团", "家用电器")),
             Map.entry("600519", new AShareCompanyProfile("600519", "贵州茅台", "食品饮料")),
             Map.entry("300750", new AShareCompanyProfile("300750", "宁德时代", "电力设备")),
             Map.entry("000001", new AShareCompanyProfile("000001", "平安银行", "银行")),

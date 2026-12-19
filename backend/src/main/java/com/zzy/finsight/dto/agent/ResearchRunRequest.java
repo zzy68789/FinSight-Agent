@@ -37,6 +37,10 @@ public class ResearchRunRequest {
     @JsonProperty("research_depth")
     private String researchDepth = "standard";
 
+    /** 年报模式锁定的会计年度，留空时选择截止日已披露的最新年报。 */
+    @JsonProperty("filing_year")
+    private Integer filingYear;
+
     /** 证据检索模式。 */
     @JsonProperty("search_mode")
     private String searchMode = "hybrid";
@@ -97,10 +101,18 @@ public class ResearchRunRequest {
         this.researchDepth = researchDepth;
     }
 
+    public Integer getFilingYear() {
+        return filingYear;
+    }
+
+    public void setFilingYear(Integer filingYear) {
+        this.filingYear = filingYear;
+    }
+
     public String getSearchMode() {
         String normalized = normalize(searchMode, "hybrid").toLowerCase(java.util.Locale.ROOT);
         return switch (normalized) {
-            case "document", "web" -> normalized;
+            case "document", "web", "filing" -> normalized;
             default -> "hybrid";
         };
     }

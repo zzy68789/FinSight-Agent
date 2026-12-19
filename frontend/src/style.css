@@ -1,4 +1,4 @@
-@import 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css';
+@import 'katex/dist/katex.min.css';
 
 @tailwind base;
 @tailwind components;
@@ -11,12 +11,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  background:
-    radial-gradient(circle at 86% 4%, rgba(178, 139, 73, 0.11), transparent 25rem),
-    linear-gradient(90deg, rgba(20, 44, 54, 0.04) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(20, 44, 54, 0.04) 1px, transparent 1px),
-    #f3f5f4;
-  background-size: auto, 40px 40px, 40px 40px, auto;
+  background: #f4f7f5;
   font-family: theme('fontFamily.sans');
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

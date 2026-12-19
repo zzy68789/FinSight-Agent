@@ -1,0 +1,238 @@
+.research-shell {
+  display: grid;
+  grid-template-columns: clamp(308px, 30%, 360px) minmax(0, 1fr);
+  padding-block: 31px;
+  align-items: start;
+  gap: 22px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.run-panel {
+  scroll-margin-top: 115px;
+  min-height: 560px;
+}
+.output-heading {
+  padding: 23px 27px 21px;
+  flex-wrap: wrap;
+}
+.output-heading h2 {
+  font-size: 19px;
+  letter-spacing: -0.45px;
+  font-weight: 650;
+}
+.run-sub {
+  color: var(--fs-muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.run-tools {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.run-panel h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.run-panel .run-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 442px;
+  padding: 35px 28px;
+  border-top: 1px solid var(--fs-edge);
+  gap: 14px;
+  text-align: center;
+}
+.run-welcome p {
+  color: var(--fs-muted);
+  max-width: 25em;
+  font-size: 14px;
+  line-height: 1.9;
+}
+.run-tabs {
+  padding: 0 27px;
+  display: flex;
+  align-items: center;
+  gap: 27px;
+  border-bottom: 1px solid var(--fs-edge);
+  overflow: auto;
+}
+.run-tabs button {
+  border-bottom: 2px solid transparent;
+  min-height: 47px;
+  color: var(--fs-muted);
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+.run-tabs button[aria-pressed='true'] {
+  color: var(--fs-green);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.run-tabs button span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.run-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.output {
+  padding: 25px 27px 33px;
+}
+.run-stat,
+.run-live {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 9px 0;
+  font-size: 14px;
+}
+.run-stat {
+  border-bottom: 1px solid #e9efec;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.run-live {
+  color: var(--fs-green);
+}
+.run-issue,
+.run-note,
+.run-confirm {
+  border-radius: 8px;
+  line-height: 1.7;
+  font-size: 14px;
+  margin-bottom: 15px;
+  padding: 14px 16px;
+}
+.run-panel > .run-issue {
+  margin: 0 22px 17px;
+}
+.run-issue {
+  color: #9a401d;
+  background: #fff5eb;
+}
+.run-confirm {
+  background: #ecf7f2;
+  color: #10624f;
+  font-size: 13px;
+}
+.run-note {
+  background: #f4f8f5;
+  color: var(--fs-muted);
+  margin-top: 14px;
+}
+.run-panel .report-body {
+  overflow-wrap: anywhere;
+}
+.run-panel .report-body h1 {
+  font-size: 24px;
+  line-height: 1.4;
+  padding-bottom: 12px;
+  letter-spacing: -0.45px;
+  border-color: var(--fs-edge);
+  margin-bottom: 20px;
+}
+.run-panel .report-body h2 {
+  font-size: 18px;
+  margin: 26px 0 14px;
+  padding: 0;
+  border: 0;
+}
+.run-panel .report-body p,
+.run-panel .report-body li {
+  font-size: 15px;
+  line-height: 1.9;
+  color: #304b41;
+}
+.run-panel .report-body blockquote {
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 0;
+}
+.run-panel .report-body blockquote p {
+  font-size: 14px;
+  color: var(--fs-muted);
+  margin: 7px 0;
+}
+.run-panel .report-body a {
+  color: var(--fs-green);
+}
+.run-panel .report-body a[href^='#source-'] {
+  display: inline-block;
+  color: #0c6a56;
+  font-size: 11px;
+  margin: 0 2px;
+  line-height: 21px;
+  padding: 0 5px;
+  vertical-align: 1px;
+  font-weight: 600;
+  text-decoration: none;
+  background: #e5f5ed;
+  border-radius: 3px;
+}
+.run-panel .report-body a[href^='#source-']:hover {
+  background: #cde8df;
+}
+.run-panel .report-body table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: auto;
+  margin-block: 20px;
+  box-shadow: none;
+  border-radius: 6px;
+  color: #243732;
+}
+.run-panel .report-body th,
+.run-panel .report-body td {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 10px 13px;
+}
+.run-panel .report-body summary {
+  padding: 16px 0;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  color: var(--fs-green);
+  border-top: 1px solid var(--fs-edge);
+}
+@media (max-width: 919px) {
+  .research-shell {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 750px;
+  }
+}
+@media (max-width: 600px) {
+  .research-shell {
+    padding-block: 19px;
+    gap: 15px;
+  }
+  .output,
+  .output-heading {
+    padding: 18px;
+  }
+  .run-tabs {
+    padding-inline: 16px;
+    gap: 18px;
+  }
+  .run-tools {
+    flex-wrap: wrap;
+  }
+  .run-tabs button {
+    font-size: 13px;
+  }
+  .run-panel .report-body h1 {
+    font-size: 21px;
+  }
+  .run-panel .run-welcome {
+    min-height: 300px;
+  }
+  .run-panel {
+    min-height: auto;
+  }
+}

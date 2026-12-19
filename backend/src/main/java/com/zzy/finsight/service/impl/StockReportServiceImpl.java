@@ -1,6 +1,7 @@
 package com.zzy.finsight.service.impl;
 
 import com.zzy.finsight.agent.runtime.LegacyStockReportTraceReader;
+import com.zzy.finsight.domain.ResearchNotFoundException;
 import com.zzy.finsight.dto.stock.StockBadCaseFeedbackRequest;
 import com.zzy.finsight.dto.stock.StockReportReplayResponse;
 import com.zzy.finsight.dto.stock.StockReportTraceResponse;
@@ -28,9 +29,10 @@ public class StockReportServiceImpl implements StockReportService {
         snapshotMapper.saveFeedback(ownerId, taskId, request);
     }
 
+    /** 仅按任务和登录用户联合读取快照。 */
     public StockReportReplayResponse replay(long ownerId, long taskId) {
         return snapshotMapper.findReplay(ownerId, taskId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到股票报告回放快照"));
+                .orElseThrow(() -> new ResearchNotFoundException("未找到股票报告回放快照"));
     }
 
     public StockReportTraceResponse trace(long ownerId, long taskId) {

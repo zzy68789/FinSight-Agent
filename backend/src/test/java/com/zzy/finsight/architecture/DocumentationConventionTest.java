@@ -27,7 +27,7 @@ class DocumentationConventionTest {
             Pattern.DOTALL
     );
     private static final Pattern PUBLIC_RECORD = Pattern.compile(
-            "public\\s+record\\s+(\\w+)(?:<[^>{}]+>)?\\s*\\((.*?)\\)\\s*\\{",
+            "public\\s+record\\s+(\\w+)(?:<[^>{}]+>)?\\s*\\((.*?)\\)\\s*(?:implements\\s+[\\w.<>?,\\s]+)?\\{",
             Pattern.DOTALL
     );
     private static final Pattern COMPONENT_NAME = Pattern.compile("([A-Za-z_$][\\w$]*)\\s*$");
@@ -48,6 +48,22 @@ class DocumentationConventionTest {
                                 .isEqualTo(countMatches(ENDPOINT_ANNOTATION, source));
                     });
         }
+    }
+
+    /** 有接口的 record 不能吞掉后续嵌套声明，也不能把第一个方法误认为字段列表的结尾。 */
+    @Test
+    void recognizesRecordInterfacesAndNestedComponentsSeparately() {
+        Matcher declarations = PUBLIC_RECORD.matcher("""
+                public record Form(String title, int year) implements Statement, Comparable<Form> {
+                    public int compareTo(Form other) { return 0; }
+                    public record Line(String amount) {}
+                }
+                """);
+        assertThat(declarations.find()).isTrue();
+        assertThat(declarations.group(2)).isEqualTo("String title, int year");
+        assertThat(declarations.find()).isTrue();
+        assertThat(declarations.group(1)).isEqualTo("Line");
+        assertThat(declarations.group(2)).isEqualTo("String amount");
     }
 
     @Test

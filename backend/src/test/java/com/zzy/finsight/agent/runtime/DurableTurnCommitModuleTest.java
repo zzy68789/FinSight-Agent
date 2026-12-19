@@ -211,6 +211,8 @@ class DurableTurnCommitModuleTest {
         )).thenReturn(99L);
         when(taskMapper.nextEventSequence(lease)).thenReturn(7L);
         when(eventMapper.insert(any())).thenReturn(51L);
+        when(taskMapper.updateAgentProgressFenced(eq(lease), eq(state.getPhase()), eq(state.getTurnNo()),
+                eq(state.getToolCallCount()), any())).thenReturn(true);
         when(taskMapper.finishAgentFenced(lease, "COMPLETED", "COMPLETED", null)).thenReturn(true);
 
         CompletedRunCommitResult result = module.commitCompletedRun(
@@ -236,6 +238,8 @@ class DurableTurnCommitModuleTest {
         );
         ordered.verify(stateStore).save(state);
         ordered.verify(eventMapper).insert(any());
+        ordered.verify(taskMapper).updateAgentProgressFenced(eq(lease), eq(state.getPhase()),
+                eq(state.getTurnNo()), eq(state.getToolCallCount()), any());
         ordered.verify(taskMapper).finishAgentFenced(lease, "COMPLETED", "COMPLETED", null);
     }
 

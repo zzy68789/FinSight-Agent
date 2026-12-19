@@ -94,6 +94,20 @@
         LIMIT 1
     </select>
 
+    <select id="findFrozenFiling" resultMap="persistedSnapshotResult">
+        SELECT s.id, s.snapshot_json, s.data_snapshot_hash
+        FROM stock_analysis_snapshot s
+        WHERE s.owner_id = #{ownerId} AND s.task_id = #{taskId}
+          AND s.search_mode = 'filing' AND s.status = 'FROZEN'
+          AND EXISTS (
+            SELECT 1 FROM report r
+            WHERE r.task_id = s.task_id AND r.owner_id = s.owner_id
+              AND r.review_status = 'PASS' AND r.deleted_at IS NULL
+          )
+        ORDER BY s.id DESC
+        LIMIT 1
+    </select>
+
     <select id="findMetrics" resultMap="metricResult">
         SELECT metric_name, formula, formula_version, metric_value, display_value,
                status, reason, evidence_refs
@@ -106,7 +120,9 @@
         INSERT INTO stock_bad_case_feedback(
           owner_id, task_id, feedback_type, detail, replay_snapshot_json, created_at
         )
-        VALUES (#{ownerId}, #{taskId}, #{feedbackType}, #{detail}, #{replaySnapshotJson}, #{createdAt})
+        SELECT owner_id, id, #{feedbackType}, #{detail}, #{replaySnapshotJson}, #{createdAt}
+        FROM research_task
+        WHERE owner_id = #{ownerId} AND id = #{taskId}
     </insert>
 
     <select id="findLatestSnapshotJson" resultType="string">
@@ -122,6 +138,8 @@
           'sourceType', source_type,
           'sourceName', source_name,
           'url', url,
+          'pageNumber', page_number,
+          'asOf', DATE_FORMAT(as_of_time, '%Y-%m-%dT%H:%i:%s'),
           'reportPeriod', report_period,
           'metricName', metric_name,
           'rawValue', raw_value,

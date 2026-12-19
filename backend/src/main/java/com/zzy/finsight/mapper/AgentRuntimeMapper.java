@@ -140,6 +140,9 @@ public interface AgentRuntimeMapper {
 
     int insertToolCallFenced(Map<String, Object> command);
 
+    /** 新租约完成接管后，把旧进程未提交的调用标成结果未知，不把它们当作已完成的观察。 */
+    int interruptUnfinishedCalls(@Param("lease") LeaseToken lease, @Param("now") LocalDateTime now);
+
     int completeToolCall(
             @Param("id") long id,
             @Param("result") Object result,

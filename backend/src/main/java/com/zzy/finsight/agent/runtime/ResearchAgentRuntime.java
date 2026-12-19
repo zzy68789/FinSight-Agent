@@ -19,6 +19,7 @@ import com.zzy.finsight.agent.tool.ResearchToolRegistry;
 import com.zzy.finsight.agent.tool.PreparedToolCall;
 import com.zzy.finsight.agent.tool.ToolContext;
 import com.zzy.finsight.agent.tool.ToolPolicyGuard;
+import com.zzy.finsight.agent.tool.ProfitBridgeTool;
 import com.zzy.finsight.agent.tool.ToolResult;
 import com.zzy.finsight.agent.tool.ToolStateReducer;
 import com.zzy.finsight.component.review.CitationReviewer;
@@ -53,8 +54,8 @@ import java.util.concurrent.TimeoutException;
  */
 @Component
 public class ResearchAgentRuntime {
-    public static final String POLICY_VERSION = "research-agent-runtime-v3-durable-progress-routing";
-    public static final String TOOLSET_VERSION = "financial-research-tools-v2-typed-outcome";
+    public static final String POLICY_VERSION = "research-agent-runtime-v4-annual-checks";
+    public static final String TOOLSET_VERSION = "financial-research-tools-v4-profit-bridge";
 
     private final ResearchPlanner planner;
     private final ResearchToolRegistry toolRegistry;
@@ -132,7 +133,8 @@ public class ResearchAgentRuntime {
                 "asOfDate", state.getRequest().getAsOfDate(),
                 "researchDepth", state.getRequest().getResearchDepth(),
                 "budget", budget,
-                "resumed", state.getTurnNo() > 0
+                "resumed", lease.epoch() > 1 || state.getTurnNo() > 0,
+                "toolCallCount", state.getToolCallCount()
         ), 0L, "SUCCESS", "");
         if (state.getPlan() == null) {
             state.setPhase("PLANNING");
@@ -629,7 +631,7 @@ public class ResearchAgentRuntime {
     private void prepareDeterministicRecalculation(AgentState state) {
         state.setMetrics(List.of());
         state.setRiskAssessment(null);
-        for (String toolName : List.of("calculate_financial_metrics", "assess_financial_risk")) {
+        for (String toolName : List.of(ProfitBridgeTool.metricTool(state.getRequest()), "assess_financial_risk")) {
             ToolInvocation invocation = new ToolInvocation(toolName, Map.of());
             state.allowDeterministicReexecution(toolName, toolPolicyGuard.callHash(invocation));
         }
@@ -691,9 +693,7 @@ public class ResearchAgentRuntime {
                 new AgentEventDraft("run_stopped", mapOf(
                         "taskId", state.getTaskId(),
                         "status", status,
-                        "reason", reason,
-                        "turnCount", state.getTurnNo(),
-                        "toolCallCount", state.getToolCallCount()
+                        "reason", reason
                 ), 0L, "DEGRADED", reason)
         );
         runtimeStateService.markStatus(state.getTaskId(), status);
@@ -776,6 +776,8 @@ public class ResearchAgentRuntime {
         return state.getSubject() != null
                 && effective >= 3
                 && !state.getMetrics().isEmpty()
+                && (!ProfitBridgeTool.required(state.getRequest())
+                    || state.getMetrics().stream().anyMatch(item -> "归母净利润变动额".equals(item.metricName())))
                 && state.getRiskAssessment() != null;
     }
 

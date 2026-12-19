@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
  */
 @Component
 public class CitationReviewer {
-    public static final String POLICY_VERSION = "citation-policy-v5-evidence-conflict";
+    public static final String POLICY_VERSION = "citation-policy-v6-annual-columns";
     private static final String CITATION_HEADING = "## 引用与数据快照";
     private static final Pattern CITATION_PATTERN = Pattern.compile("\\[E(\\d+)]");
     private static final List<String> DIRECTIONAL_TOKENS = List.of(
@@ -71,6 +71,15 @@ public class CitationReviewer {
         }
         if (report == null || !report.contains(CITATION_HEADING)) {
             return CitationReviewResult.fail("CITATION_SECTION_MISSING: 报告缺少引用与数据快照章节");
+        }
+        // 在通用校验前核对固定年报各列，避免同文别处出现过的值或编号被移用。
+        if ("filing".equals(snapshot.searchMode())) {
+            var audit = AnnualReportAudit.check(report, snapshot, metrics);
+            if (!audit.issues().isEmpty()) {
+                var first = audit.issues().get(0);
+                String position = first.line() == 0 ? "" : "第 " + first.line() + " 行";
+                return CitationReviewResult.fail(first.code(), position + first.label() + "未通过年报对照核验");
+            }
         }
         String body = report.substring(0, report.indexOf(CITATION_HEADING));
         Map<Integer, FinancialEvidenceItem> indexedEvidence = indexEvidence(snapshot.evidenceItems());
@@ -150,7 +159,12 @@ public class CitationReviewer {
         Set<Integer> references = new java.util.LinkedHashSet<>();
         Matcher matcher = CITATION_PATTERN.matcher(text == null ? "" : text);
         while (matcher.find()) {
-            references.add(Integer.parseInt(matcher.group(1)));
+            // 过长或越界的引用作为不存在的编号处理，避免 NumberFormatException 中断审查。
+            try {
+                references.add(Integer.parseInt(matcher.group(1)));
+            } catch (NumberFormatException ignored) {
+                references.add(-1);
+            }
         }
         return references;
     }

@@ -2,7 +2,7 @@
 
 import { consumeSseChunk } from '../modules/sseEventStream.js';
 
-const API_BASE = "http://localhost:8000/api";
+const API_BASE = "/api";
 let authToken = localStorage.getItem('finsight_token') || '';
 
 function generateUUID() {
@@ -20,7 +20,8 @@ export const currentThreadId = SESSION_THREAD_ID;
 async function requestJson(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, withAuth(options));
   if (!response.ok) {
-      throw new Error(`请求失败：${response.status}`);
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.message || (response.status === 401 ? '请登录后再试' : '请求失败，状态码 ' + response.status));
   }
   const payload = await response.json();
   if (payload && typeof payload === 'object' && 'code' in payload) {
@@ -67,6 +68,50 @@ export async function register(username, email, password) {
   });
   setAuthToken(data.token);
   return data;
+}
+
+export function listFilings(signal) {
+  return requestJson('/filings', { signal });
+}
+
+// 上传件按次发送到当前服务。公开目录查询只需要代码、年份、截止日和问题。
+export function askFiling(request, file, signal) {
+  if (file) {
+    const body = new FormData()
+    body.set('file', file)
+    body.set('question', request.question)
+    return requestJson('/filings/document/ask', {method:'POST',body,signal})
+  }
+  return requestJson('/filings/ask', {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal
+  })
+}
+
+export function verifyFiling(request, signal) {
+  return requestJson('/filings/verify', {
+    signal,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request)
+  });
+}
+
+// 独立核验使用单件上传，浏览器自动生成表单边界，绝不重建旧上传接口的知识空间。
+export function comparisonExample(signal) {
+  return requestJson('/filings/reconciliation/example', {signal})
+}
+
+export function compareDocuments(files,signal) {
+  const body = new FormData()
+  for(const file of files) body.append('files',file)
+  return requestJson('/filings/document/compare',{method:'POST',body,signal})
+}
+
+export function verifyDocument(file, text, signal) {
+  const body = new FormData()
+  body.set('file', file)
+  body.set('text', text)
+  return requestJson('/filings/document/verify', { method: 'POST', body, signal })
 }
 
 export async function getCurrentUser() {
@@ -141,7 +186,8 @@ export async function getReport(reportId) {
 export async function exportReport(reportId, format = 'pdf') {
   const response = await fetch(`${API_BASE}/reports/${reportId}/export?format=${encodeURIComponent(format)}`, withAuth());
   if (!response.ok) {
-      throw new Error(`导出失败：${response.status}`);
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.message || '导出失败，状态码 ' + response.status);
   }
   const disposition = response.headers.get('Content-Disposition') || '';
   const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
@@ -219,7 +265,7 @@ export async function adminSystemHealth() {
   return requestJson('/admin/system/health');
 }
 
-async function streamSse(path, payload, onData, onDone, onError, reconnectPath) {
+async function streamSse(path, payload, onData, onDone, onError, reconnectPath, signal) {
   let taskId = null;
   let lastSequence = 0;
   let reconnectAttempts = 0;
@@ -231,7 +277,7 @@ async function streamSse(path, payload, onData, onDone, onError, reconnectPath) 
   try {
     while (true) {
       try {
-        const response = await fetch(`${API_BASE}${path}`, withAuth(request));
+        const response = await fetch(`${API_BASE}${path}`, withAuth({...request, signal}));
         if (!response.ok) {
           const error = new Error(`事件流请求失败：${response.status}`);
           error.nonRetryable = response.status >= 400 && response.status < 500;
@@ -251,7 +297,7 @@ async function streamSse(path, payload, onData, onDone, onError, reconnectPath) 
           return;
         }
       } catch (error) {
-        if (error.nonRetryable || !taskId || !reconnectPath || reconnectAttempts >= 5) throw error;
+        if (signal?.aborted || error.nonRetryable || !taskId || !reconnectPath || reconnectAttempts >= 5) throw error;
       }
       if (!taskId || !reconnectPath || reconnectAttempts >= 5) {
         throw new Error('事件流意外中断，且无法恢复任务序号');
@@ -265,7 +311,7 @@ async function streamSse(path, payload, onData, onDone, onError, reconnectPath) 
       };
     }
   } catch (error) {
-    onError(error);
+    if (!signal?.aborted) onError(error);
   }
 }
 
@@ -305,11 +351,18 @@ export async function streamStockReport(ticker, search_mode, report_period, onDa
   }, onData, onDone, onError);
 }
 
-export async function streamResearchRun(request, onData, onDone, onError, threadId = SESSION_THREAD_ID) {
+export async function streamResearchRun(request, onData, onDone, onError, threadId = SESSION_THREAD_ID, signal) {
   return streamSse('/research-runs', {
       ...request,
       thread_id: request.thread_id || threadId
-  }, onData, onDone, onError, taskId => `/research-runs/${taskId}/events`);
+  }, onData, onDone, onError, taskId => `/research-runs/${taskId}/events`, signal);
+}
+
+export function checkAnnualDraft(taskId, markdown, signal) {
+  return requestJson('/research-runs/' + taskId + '/check-draft', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    signal, body: JSON.stringify({ markdown })
+  })
 }
 
 export async function getResearchRunTrace(taskId) {

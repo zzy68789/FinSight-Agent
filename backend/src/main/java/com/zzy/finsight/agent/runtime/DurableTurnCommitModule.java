@@ -10,6 +10,8 @@ import com.zzy.finsight.agent.planning.PlannerOutput;
 import com.zzy.finsight.agent.planning.ToolInvocation;
 import com.zzy.finsight.agent.tool.ToolResult;
 import com.zzy.finsight.agent.tool.ToolPayload;
+import com.zzy.finsight.domain.AgentTurnRecord;
+import com.zzy.finsight.domain.TaskExecutionRecord;
 import com.zzy.finsight.mapper.AgentRuntimeMapper;
 import com.zzy.finsight.mapper.AgentEventOutboxMapper;
 import com.zzy.finsight.mapper.AgentStepLogMapper;
@@ -76,7 +78,54 @@ public class DurableTurnCommitModule {
         }
         long epoch = taskMapper.findActiveLeaseEpoch(taskId, leaseOwner)
                 .orElseThrow(() -> new IllegalStateException("LEASE_ACQUIRE_FAILED：领取后未找到租约代次"));
-        return java.util.Optional.of(new LeaseToken(taskId, leaseOwner, epoch));
+        LeaseToken lease = new LeaseToken(taskId, leaseOwner, epoch);
+        // 领取成功和旧调用收尾同事务完成。此时新执行者还未登记任何工具调用。
+        if (epoch > 1) {
+            runtimeMapper.interruptUnfinishedCalls(lease, LocalDateTime.now());
+        }
+        return java.util.Optional.of(lease);
+    }
+
+    /** 工作线程实际执行时再检查心跳，同事务完成状态转换与领取，避免队列交接中断。 */
+    @Transactional
+    public java.util.Optional<LeaseToken> claimStaleLease(long taskId, String owner, LocalDateTime before) {
+        if (!taskMapper.markStaleRetrying(taskId, before)) {
+            return java.util.Optional.empty();
+        }
+        LeaseToken lease = claimLease(taskId, owner, LocalDateTime.now().plusMinutes(5))
+                .orElseThrow(() -> new IllegalStateException("LEASE_ACQUIRE_FAILED：恢复领取失败"));
+        return java.util.Optional.of(lease);
+    }
+
+    /** 最后一次执行失联时在行锁下复核，收尾并发布终止事件，不再创建一次工具执行。 */
+    @Transactional
+    public boolean stopExhausted(TaskExecutionRecord task, LocalDateTime before) {
+        var epoch = taskMapper.lockExhaustedLease(task.id(), task.leaseOwner(), before);
+        if (epoch.isEmpty()) {
+            return false;
+        }
+        LeaseToken lease = new LeaseToken(task.id(), task.leaseOwner(), epoch.orElseThrow());
+        String reason = "ATTEMPTS_EXHAUSTED：已连续尝试三次，最后一次执行未返回结果";
+        runtimeMapper.interruptUnfinishedCalls(lease, LocalDateTime.now());
+        // 只根据持久化日志生成终态摘要，保留最后一次完整检查点供排查。
+        AgentState state = new AgentState();
+        state.setTaskId(task.id());
+        state.setThreadId(task.threadId());
+        state.setPhase("FAILED");
+        state.setToolCallCount(runtimeMapper.findToolCalls(task.id()).size());
+        state.setTurnNo(runtimeMapper.findTurns(task.id()).stream()
+                .filter(turn -> !"PLANNED".equals(turn.status()))
+                .mapToInt(AgentTurnRecord::turnNo).max().orElse(0));
+        closePendingTurn(state, reason);
+        renew(state, lease);
+        persistEvent(state, lease, new AgentEventDraft("run_stopped", Map.of(
+                "taskId", task.id(), "reason", reason, "status", "FAILED",
+                "turnCount", state.getTurnNo(), "toolCallCount", state.getToolCallCount()
+        ), 0L, "FAILED", reason));
+        if (!taskMapper.finishAgentFenced(lease, "FAILED", reason, reason)) {
+            throw new IllegalStateException("LEASE_FENCED：结束超次任务前租约已变化");
+        }
+        return true;
     }
 
     /** 幂等打开一轮 Planner 决策；恢复时复用同一 task + turnNo 记录。 */
@@ -224,6 +273,8 @@ public class DurableTurnCommitModule {
                         completedEvent.status(), completedEvent.errorMessage()
                 )
         ));
+        // 最后一轮在这里提交，任务计数也要覆盖综合轮，不能停留在上一轮。
+        renew(commit.state(), lease);
         if (!taskMapper.finishAgentFenced(lease, "COMPLETED", "COMPLETED", null)) {
             throw new IllegalStateException("LEASE_FENCED：过期执行者不得结束 Agent 任务");
         }
@@ -276,13 +327,31 @@ public class DurableTurnCommitModule {
             String error,
             AgentEventDraft event
     ) {
-        assertActiveLease(state, lease);
+        lockActiveLease(state, lease);
+        closePendingTurn(state, reason);
         stateStore.save(state);
-        AgentEvent persisted = persistEvent(state, lease, event);
+        renew(state, lease);
+        Map<String, Object> terminal = new java.util.LinkedHashMap<>(event.payload());
+        terminal.put("turnCount", state.getTurnNo());
+        terminal.put("toolCallCount", state.getToolCallCount());
+        AgentEvent persisted = persistEvent(state, lease, new AgentEventDraft(
+                event.type(), terminal, event.durationMs(), event.status(), event.errorMessage()
+        ));
         if (!taskMapper.finishAgentFenced(lease, status, reason, error)) {
             throw new IllegalStateException("LEASE_FENCED：过期执行者不得结束 Agent 任务");
         }
         return persisted;
+    }
+
+    /** 恢复时若已耗尽预算或次数，原先打开的轮次也要以中断结束，保留原动作供核查。 */
+    private void closePendingTurn(AgentState state, String reason) {
+        runtimeMapper.findTurn(state.getTaskId(), state.getTurnNo() + 1).ifPresent(turn -> {
+            if (!"PLANNED".equals(turn.status())
+                    || runtimeMapper.completeTurn(turn.id(), reason, "INTERRUPTED", 0L) != 1) {
+                throw new IllegalStateException("CHECKPOINT_TURN_MISMATCH：未完成轮次与检查点不匹配");
+            }
+            state.setTurnNo(turn.turnNo());
+        });
     }
 
     /** 在状态无法恢复时仅由当前租约执行者 fail-closed 结束任务。 */

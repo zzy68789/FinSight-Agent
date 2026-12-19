@@ -2,24 +2,24 @@
   <div class="archive-page">
     <header class="archive-header">
       <div class="archive-header-inner">
-        <RouterLink to="/" class="back-link" aria-label="返回研究工作台">
+        <RouterLink :to="{ path: '/', query: { tab: 'reports', reportId: route.params.reportId } }" class="back-link" aria-label="返回报告库">
           <ArrowLeftIcon :size="16" aria-hidden="true" />
-          研究工作台
+          返回报告库
         </RouterLink>
         <div class="archive-brand" aria-label="FinSight 报告档案">
-          <span class="brand-seal">FS</span>
-          <span><b>FinSight</b><small>REPORT ARCHIVE</small></span>
+          <img src="/finsight.svg" width="29" height="29" alt="" />
+          <b>FinSight</b>
         </div>
         <div v-if="report" class="header-status">
           <span :class="['status-dot', report.reviewStatus === 'PASS' ? 'is-pass' : 'is-fail']"></span>
-          {{ report.reviewStatus || 'UNKNOWN' }} · V{{ report.version }}
+          {{ statusLabel(report.reviewStatus) }} · V{{ report.version }}
         </div>
       </div>
     </header>
 
     <main v-if="isLoading" class="state-panel">
       <LoaderCircleIcon class="spin" :size="24" aria-hidden="true" />
-      <p>正在装订报告、证据与行情快照…</p>
+      <p>正在读取报告与快照…</p>
     </main>
 
     <main v-else-if="error" class="state-panel is-error">
@@ -32,9 +32,9 @@
     <main v-else-if="report" class="archive-main">
       <section class="identity-strip" aria-labelledby="report-title">
         <div class="identity-primary">
-          <p class="eyebrow">VERIFIED RESEARCH RECORD · #{{ report.id }}</p>
-          <h1 id="report-title">{{ subject.fullCode || report.threadId }}</h1>
-          <p>{{ subject.companyName || '证券研究报告' }} · {{ assetLabel }}</p>
+          <p class="eyebrow">研究档案 #{{ report.id }}</p>
+          <h1 id="report-title">{{ subject.companyName || reportTitle(report) }}</h1>
+          <p>{{ [subject.fullCode, assetLabel].filter(Boolean).join(' · ') }}</p>
         </div>
         <dl class="identity-metrics">
           <div><dt>证据</dt><dd>{{ evidence.length }}</dd></div>
@@ -44,7 +44,7 @@
         </dl>
       </section>
 
-      <section class="signal-band">
+      <section v-if="marketSeries.length || etfDeepData" class="signal-band">
         <div class="section-kicker">
           <div>
             <span>MARKET TAPE</span>
@@ -53,7 +53,7 @@
           <p v-if="etfDeepData?.navDate">净值日 {{ etfDeepData.navDate }} · 折溢价 {{ formatPercent(etfDeepData.premiumDiscountRate) }}</p>
           <p v-else>行情来自本次冻结快照，不请求实时数据</p>
         </div>
-        <MarketSeriesChart
+        <MarketSeriesChart v-if="marketSeries.length"
           :series="marketSeries"
           :symbol="subject.fullCode"
           :unit-nav="etfDeepData?.unitNav"
@@ -108,7 +108,7 @@
       <div class="archive-grid">
         <aside class="version-rail" aria-label="报告版本">
           <div class="rail-heading">
-            <span>VERSION TAPE</span>
+
             <h2>报告版本</h2>
           </div>
           <nav>
@@ -120,11 +120,12 @@
               @click="openVersion(version.id)"
             >
               <span>V{{ version.version }}</span>
-              <b>{{ version.reviewStatus }}</b>
+              <b>{{ statusLabel(version.reviewStatus) }}</b>
               <small>{{ formatShortDate(version.createdAt) }}</small>
             </button>
           </nav>
-          <label class="compare-select">
+          <p v-if="!comparableVersions.length" class="single-note">当前会话只有一版报告。</p>
+          <template v-else><label class="compare-select">
             <span>对比基线</span>
             <select v-model="compareReportId">
               <option value="">选择其他版本</option>
@@ -136,13 +137,13 @@
           <button class="compare-toggle" type="button" :disabled="!compareReportId" @click="showComparison = !showComparison">
             <GitCompareArrowsIcon :size="15" aria-hidden="true" />
             {{ showComparison ? '返回正文' : '版本对比' }}
-          </button>
+          </button></template>
         </aside>
 
         <section class="paper-column">
           <header class="paper-toolbar">
             <div>
-              <span>{{ showComparison ? 'LINE-BY-LINE REVIEW' : 'APPROVED NARRATIVE' }}</span>
+
               <h2>{{ showComparison ? `V${report.version} 与 ${comparisonLabel}` : '报告正文' }}</h2>
             </div>
             <div v-if="showComparison" class="diff-stats">
@@ -150,11 +151,15 @@
               <span class="added">+{{ diffStats.added }}</span>
             </div>
           </header>
-          <article v-if="!showComparison" class="archive-paper report-content" v-html="renderedReport"></article>
+          <article v-if="!showComparison" class="archive-paper report-content" @click="findSource">
+            <div v-html="renderedReport"></div>
+            <details v-if="appendix"><summary>引用、公式与风险明细</summary><div v-html="appendix"></div></details>
+          </article>
           <div v-else class="diff-view" role="table" aria-label="报告版本逐行对比">
+            <p class="single-note" v-if="diffLimited">正文较长，仅对照双方前 500 行。</p>
             <div class="diff-head" role="row">
+              <span>基线 {{ comparisonLabel }}</span>
               <span>当前 V{{ report.version }}</span>
-              <span>{{ comparisonLabel }}</span>
             </div>
             <div v-for="(row, index) in diffRows" :key="index" :class="['diff-row', row.kind]" role="row">
               <pre>{{ row.left || ' ' }}</pre>
@@ -165,12 +170,12 @@
 
         <aside class="evidence-rail" aria-labelledby="evidence-title">
           <div class="rail-heading">
-            <span>SOURCE LEDGER</span>
-            <h2 id="evidence-title">证据详情</h2>
+
+            <h2 id="evidence-title">证据详情</h2><button v-if="returnLink || route.hash" type="button" class="source-back" @click="backToText">返回正文</button>
           </div>
           <label class="evidence-search">
             <SearchIcon :size="14" aria-hidden="true" />
-            <input v-model="evidenceKeyword" type="search" placeholder="来源、指标或摘要" />
+            <input v-model="evidenceKeyword" aria-label="筛选报告证据" type="search" placeholder="来源、指标或摘要" />
           </label>
           <div class="source-filters" aria-label="证据来源筛选">
             <button type="button" :class="{ active: activeSource === '' }" @click="activeSource = ''">全部</button>
@@ -185,23 +190,25 @@
           <ol class="evidence-list">
             <li
               v-for="entry in filteredEvidence"
-              :id="`evidence-${entry.index}`"
+              :id="`evidence-${entry.index}`" tabindex="-1"
               :key="entry.index"
               :class="{ invalid: entry.item.issueCode }"
             >
               <div class="evidence-id">
                 <b>E{{ entry.index }}</b>
-                <span>{{ entry.item.issueCode || 'VERIFIED' }}</span>
+                <span>{{ entry.item.issueCode || '有效' }}</span>
               </div>
-              <strong>{{ entry.item.metricName || '证据条目' }}</strong>
+              <strong>{{ evidenceName(entry.item) }}</strong>
               <p>{{ entry.item.excerpt || '无摘要' }}</p>
               <dl>
                 <div><dt>来源</dt><dd>{{ entry.item.sourceName || '—' }}</dd></div>
                 <div><dt>期间</dt><dd>{{ entry.item.reportPeriod || '—' }}</dd></div>
-                <div><dt>置信</dt><dd>{{ formatConfidence(entry.item.confidence) }}</dd></div>
+                <div v-if="entry.item.sourceType === 'CNINFO_ANNUAL' && entry.item.asOf"><dt>披露</dt><dd>{{ entry.item.asOf.slice(0,10) }}</dd></div>
+                <div v-else><dt>置信</dt><dd>{{ formatConfidence(entry.item.confidence) }}</dd></div>
               </dl>
-              <a v-if="entry.item.url" :href="entry.item.url" target="_blank" rel="noopener noreferrer">
-                查看原始来源 <ExternalLinkIcon :size="12" aria-hidden="true" />
+              <button type="button" class="source-back inline-back" @click="backToText">返回正文</button>
+              <a v-if="safeHttpUrl(entry.item.url)" :href="safeHttpUrl(entry.item.url)" target="_blank" rel="noopener noreferrer">
+                {{ entry.item.pageNumber ? '查看原件第 ' + entry.item.pageNumber + ' 页' : '查看原始来源' }} <ExternalLinkIcon :size="12" aria-hidden="true" />
               </a>
             </li>
           </ol>
@@ -213,7 +220,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { safeHttpUrl, stripReportMarkers } from '../modules/reportText'
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   ArrowLeftIcon,
@@ -225,8 +233,9 @@ import {
   TrendingDownIcon,
   TrendingUpIcon
 } from 'lucide-vue-next';
-import MarkdownIt from 'markdown-it';
-import mk from 'markdown-it-katex';
+import { reportSections, reportTitle } from '../modules/reportMarkdown'
+import { evidenceName } from '../modules/metricName'
+import { statusLabel } from '../modules/presentation'
 import MarketSeriesChart from '../components/MarketSeriesChart.vue';
 import {
   getCurrentUser,
@@ -249,17 +258,6 @@ const showComparison = ref(false);
 const evidenceKeyword = ref('');
 const activeSource = ref('');
 
-const md = new MarkdownIt({ html: false, linkify: true, typographer: true });
-md.use(mk);
-const defaultLinkOpen = md.renderer.rules.link_open || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
-md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
-  const href = tokens[idx].attrGet('href') || '';
-  if (!href.startsWith('#')) {
-    tokens[idx].attrSet('target', '_blank');
-    tokens[idx].attrSet('rel', 'noopener noreferrer');
-  }
-  return defaultLinkOpen(tokens, idx, options, env, self);
-};
 
 const safeJson = (value, fallback = null) => {
   if (value && typeof value === 'object') return value;
@@ -285,19 +283,45 @@ const bullBearResearch = computed(() => {
   return output?.research || output?.data?.research || null;
 });
 
-const renderedReport = computed(() => {
-  const raw = (report.value?.content || '')
-    .replace(/<!--\s*FinSight\s+(?:generation-mode|fallback-reason):.*?-->\s*/g, '');
-  const linkedEvidence = raw.replace(/\[E(\d+)\]/g, '[E$1](#evidence-$1)');
-  return md.render(linkedEvidence);
-});
+const sections = computed(() => reportSections(report.value?.content))
+const renderedReport = computed(() => sections.value[0])
+const appendix = computed(() => sections.value[1])
+const returnLink = ref(null)
+async function focusSource(hash) {
+  if (!/^#evidence-[1-9]\d*$/.test(hash)) return
+  evidenceKeyword.value = ''
+  activeSource.value = ''
+  await nextTick()
+  const target = document.getElementById(hash.slice(1))
+  if(target) {
+    target.focus({ preventScroll:true })
+    target.scrollIntoView({ block:'center' })
+  }
+}
+function findSource(event) {
+  const link = event.target.closest('a[href^="#evidence-"]')
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  returnLink.value = link
+  focusSource(link.hash)
+}
+function backToText() {
+  const link = returnLink.value
+  returnLink.value = null
+  if(link?.isConnected) {
+    link.focus({ preventScroll:true })
+    link.scrollIntoView({ block:'center' })
+  } else {
+    document.querySelector('.paper-column')?.scrollIntoView({ block:'start' })
+  }
+}
 
 const filteredEvidence = computed(() => {
   const keyword = evidenceKeyword.value.trim().toLowerCase();
   return evidence.value
     .map((item, index) => ({ item, index: index + 1 }))
     .filter(({ item }) => !activeSource.value || (item.sourceType || 'UNKNOWN') === activeSource.value)
-    .filter(({ item }) => !keyword || [item.sourceName, item.metricName, item.excerpt, item.reportPeriod]
+    .filter(({ item }) => !keyword || [item.sourceName, item.metricName, evidenceName(item), item.excerpt, item.reportPeriod]
       .some((value) => String(value || '').toLowerCase().includes(keyword)));
 });
 
@@ -327,37 +351,49 @@ const buildDiff = (leftText, rightText) => {
   return rows.reverse();
 };
 
-const diffRows = computed(() => buildDiff(report.value?.content, comparisonReport.value?.content));
+const comparisonTexts = computed(() => [comparisonReport.value, report.value].map(item => stripReportMarkers(item?.content)))
+const diffLimited = computed(() => comparisonTexts.value.some(text => text.split('\n').length > 500))
+const diffRows = computed(() => buildDiff(...comparisonTexts.value))
 const diffStats = computed(() => diffRows.value.reduce((result, row) => {
   if (row.kind === 'added') result.added += 1;
   if (row.kind === 'removed') result.removed += 1;
   return result;
 }, { added: 0, removed: 0 }));
 
-const loadReportArchive = async () => {
-  isLoading.value = true;
-  error.value = '';
-  compareReportId.value = '';
-  showComparison.value = false;
+let revision = 0
+// 异步取回报告、版本、证据与步骤后一起呈现，防止快速切换时混入其他版本。
+async function loadReportArchive() {
+  const ticket = ++revision
+  const id = route.params.reportId
+  if (!id) return
+  isLoading.value = true
+  error.value = ''
+  evidenceKeyword.value = activeSource.value = ''
+  compareReportId.value = ''
+  showComparison.value = false
+  returnLink.value = null
   try {
-    await getCurrentUser();
-    report.value = await getReport(route.params.reportId);
-    versions.value = await getThreadReports(report.value.threadId);
-    if (report.value.taskId) {
-      [replay.value, taskLogs.value] = await Promise.all([
-        getStockReplay(report.value.taskId),
-        getTaskLogs(report.value.taskId)
-      ]);
-    } else {
-      replay.value = null;
-      taskLogs.value = [];
-    }
+    await getCurrentUser()
+    const item = await getReport(id)
+    const [related, snapshot, steps] = await Promise.all([
+      getThreadReports(item.threadId),
+      item.taskId ? getStockReplay(item.taskId) : null,
+      item.taskId ? getTaskLogs(item.taskId) : [],
+    ])
+    if (ticket !== revision) return
+    report.value = item
+    versions.value = related
+    replay.value = snapshot
+    taskLogs.value = steps
   } catch (reason) {
-    error.value = reason?.message || '无法读取报告，请确认登录状态和报告权限。';
+    if(ticket === revision) error.value = reason?.message || '无法读取报告，请确认登录状态和报告权限。'
   } finally {
-    isLoading.value = false;
+    if(ticket === revision) {
+      isLoading.value = false
+      if(!error.value) await focusSource(route.hash)
+    }
   }
-};
+}
 
 const openVersion = (reportId) => {
   if (Number(reportId) !== Number(report.value?.id)) router.push(`/reports/${reportId}`);
@@ -376,13 +412,15 @@ const formatCompact = (value) => {
 const formatPercent = (value) => value == null ? '—' : `${Number(value).toFixed(2)}%`;
 const formatConfidence = (value) => value == null ? '—' : `${Math.round(Number(value) * 100)}%`;
 const sourceLabel = (value) => ({
+  CNINFO_ANNUAL: '公开年报',
   AUTHORIZED_MARKET: '行情',
   UPLOADED_REPORT: '上传资料',
   PUBLIC_MARKET: '公开网页',
   DATA_PROVIDER: '数据源'
 }[value] || value);
 
-watch(() => route.params.reportId, loadReportArchive);
+watch(() => route.params.reportId, loadReportArchive)
+watch(() => route.hash, hash => { if(!isLoading.value) focusSource(hash) })
 watch(compareReportId, (value) => { if (!value) showComparison.value = false; });
 onMounted(loadReportArchive);
 </script>
@@ -391,33 +429,39 @@ onMounted(loadReportArchive);
 .archive-page {
   min-height: 100vh;
   color: #18313a;
-  background:
-    linear-gradient(90deg, rgba(20, 44, 54, 0.035) 1px, transparent 1px),
-    linear-gradient(rgba(20, 44, 54, 0.035) 1px, transparent 1px),
-    #eef2f1;
-  background-size: 36px 36px;
+  background: #f4f7f5;
+  overflow-wrap:anywhere;
+  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
-.archive-header { position: sticky; top: 0; z-index: 20; color: #edf5f4; background: #091a22; border-top: 2px solid #b28b49; box-shadow: 0 10px 30px rgba(9, 26, 34, .2); }
-.archive-header-inner { max-width: 1580px; min-height: 58px; margin: auto; padding: 0 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
-.back-link { color: #b8c9cc; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .04em; }
+.archive-header { position: sticky; top: 0; z-index: 20; color: #edf5f4; background: #0c332e; }
+.archive-header-inner { max-width: 1480px; min-height: 58px; margin: auto; padding: 0 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.back-link { color: #b8c9cc; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; font-size:14px; }
 .back-link:hover { color: white; }
 .archive-brand { display: flex; align-items: center; gap: 10px; }
-.brand-seal { display: grid; place-content: center; width: 29px; height: 29px; border: 1px solid #b28b49; color: #dec79d; font-family: ui-serif, Georgia, serif; font-size: 11px; }
-.archive-brand b, .archive-brand small { display: block; }
-.archive-brand b { font-family: ui-serif, Georgia, serif; font-size: 15px; letter-spacing: .05em; }
-.archive-brand small { color: #78919a; font-size: 8px; letter-spacing: .2em; }
-.header-status { justify-self: end; display: flex; align-items: center; gap: 7px; color: #b8c9cc; font: 600 11px ui-monospace, monospace; letter-spacing: .08em; }
+.archive-brand b {font-size:20px; letter-spacing:-.65px;font-weight:650;}
+.archive-brand img{border-radius:7px;}
+.single-note{font-size:13px;line-height:1.6;color:#53695e;margin:0 16px 18px;}
+.source-back {color:var(--fs-green);font-size:13px;font-weight:550;}
+.source-back:hover{text-decoration:underline}
+.inline-back{float:right;margin-top:10px;}
+.evidence-list li:not(:focus-within) .inline-back{display:none;}
+.evidence-rail .rail-heading{display:flex;align-items:center;justify-content:space-between;}
+.paper-column {scroll-margin-top:74px;}
+.archive-page :is(button,select,a,summary):focus-visible {outline:2px solid #289574;outline-offset:2px;}
+
+.header-status { justify-self: end; display: flex; align-items: center; gap: 7px; color: #b8c9cc; font-size:13px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #c15b49; box-shadow: 0 0 0 4px rgba(193, 91, 73, .12); }
 .status-dot.is-pass { background: #64a996; box-shadow: 0 0 0 4px rgba(100, 169, 150, .12); }
 .archive-main { max-width: 1580px; margin: auto; padding: 28px 24px 64px; }
-.identity-strip { display: flex; align-items: end; justify-content: space-between; gap: 36px; padding: 14px 0 22px; border-bottom: 1px solid #9aadb2; }
-.eyebrow, .section-kicker span, .rail-heading span, .paper-toolbar span { margin: 0 0 8px; color: #7a6640; font: 700 10px ui-monospace, monospace; letter-spacing: .15em; }
-.identity-primary h1 { margin: 0; color: #102831; font: 500 clamp(34px, 5vw, 66px)/.95 ui-serif, Georgia, serif; letter-spacing: -.03em; }
-.identity-primary > p:last-child { margin: 10px 0 0; color: #687b81; font-size: 14px; }
-.identity-metrics { min-width: 420px; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
-.identity-metrics div { padding: 0 18px; border-left: 1px solid #b9c6c9; }
-.identity-metrics dt { color: #75878c; font-size: 10px; letter-spacing: .08em; }
-.identity-metrics dd { margin: 6px 0 0; color: #18313a; font: 600 18px ui-monospace, monospace; }
+.identity-strip{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:0 0 4px;}
+.eyebrow, .section-kicker span{font-size:13px;color:#53695e;margin-bottom:7px}
+.identity-primary h1{font-size:clamp(26px,2.4vw,34px);line-height:1.3;letter-spacing:-.8px;color:var(--fs-ink);font-weight:650;}
+.identity-primary > p:last-child {margin-top:6px;color:#52665e;font-size:14px;}
+.identity-metrics { min-width: 420px; display:grid;grid-template-columns: repeat(3,1fr) auto; }
+.identity-metrics div { padding:0 20px; border-left:1px solid #cedbd4; }
+.identity-metrics dt { color:#52665e;font-size:13px; }
+.identity-metrics dd { margin:4px 0 0;color:#233e34;font:600 19px var(--fs-numeric); font-variant-numeric:tabular-nums; }
+
 .signal-band, .debate-ledger { margin-top: 24px; padding: 20px 22px; background: rgba(249, 251, 250, .92); border: 1px solid #bcc9cc; box-shadow: 0 12px 36px rgba(9, 26, 34, .05); }
 .section-kicker { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding-bottom: 12px; border-bottom: 1px solid #d2dcde; }
 .section-kicker h2, .rail-heading h2, .paper-toolbar h2 { margin: 0; color: #18313a; font: 500 20px ui-serif, Georgia, serif; }
@@ -439,34 +483,35 @@ onMounted(loadReportArchive);
 .debate-side p { margin: 5px 0 8px; color: #566b72; font-size: 12px; line-height: 1.65; }
 .claim-meta { display: flex; gap: 6px; }
 .claim-meta span, .claim-meta a { color: #826d43; font: 700 9px ui-monospace, monospace; text-decoration: none; }
-.archive-grid { display: grid; grid-template-columns: 190px minmax(0, 1fr) 320px; gap: 18px; align-items: start; margin-top: 24px; }
-.version-rail, .evidence-rail, .paper-column { min-width: 0; background: rgba(249, 251, 250, .94); border: 1px solid #bcc9cc; }
-.version-rail, .evidence-rail { position: sticky; top: 82px; max-height: calc(100vh - 104px); overflow: auto; }
-.rail-heading, .paper-toolbar { padding: 16px; border-bottom: 1px solid #cdd7d9; }
-.rail-heading h2 { font-size: 17px; }
-.version-rail nav { padding: 8px; }
-.version-ticket { width: 100%; padding: 11px 10px; display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; text-align: left; border: 0; border-left: 2px solid transparent; background: transparent; color: #687c82; cursor: pointer; }
-.version-ticket:hover { background: #edf3f3; }
-.version-ticket.active { border-left-color: #b28b49; color: #17313a; background: #edf3f3; }
-.version-ticket span { font: 700 14px ui-monospace, monospace; }
-.version-ticket b { justify-self: end; color: #4d756b; font-size: 9px; letter-spacing: .06em; }
-.version-ticket small { grid-column: 1 / -1; font-size: 10px; }
-.compare-select { display: block; margin: 8px 12px; padding-top: 12px; border-top: 1px solid #d1dadd; }
-.compare-select span { display: block; margin-bottom: 6px; color: #71858a; font-size: 10px; }
-.compare-select select { width: 100%; min-height: 34px; border: 1px solid #bdcacc; background: #fff; color: #29434c; font-size: 11px; }
-.compare-toggle { width: calc(100% - 24px); min-height: 35px; margin: 6px 12px 14px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #6f8a91; background: #18313a; color: #eff5f4; font-size: 11px; cursor: pointer; }
-.compare-toggle:disabled { opacity: .38; cursor: not-allowed; }
-.paper-toolbar { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(90deg, rgba(178, 139, 73, .08), transparent 42%); }
-.paper-toolbar h2 { font-size: 21px; }
-.diff-stats { display: flex; gap: 8px; font: 700 11px ui-monospace, monospace; }
-.diff-stats .removed { color: #a24c40; }.diff-stats .added { color: #287363; }
-.archive-paper { min-height: 720px; padding: clamp(28px, 5vw, 64px); color: #2c4148; background: linear-gradient(90deg, rgba(178, 139, 73, .045), transparent 6rem), #fff; }
-.archive-paper :deep(h1) { margin: 0 0 24px; color: #102831; font: 500 32px/1.2 ui-serif, Georgia, serif; }
-.archive-paper :deep(h2) { margin: 36px 0 14px; padding-bottom: 8px; color: #17313a; font: 600 20px ui-serif, Georgia, serif; border-bottom: 1px solid #cdd8da; }
-.archive-paper :deep(h3) { margin-top: 26px; color: #785f34; font: 600 16px ui-serif, Georgia, serif; }
-.archive-paper :deep(p), .archive-paper :deep(li) { font-size: 14px; line-height: 1.9; }
-.archive-paper :deep(blockquote) { margin: 18px 0; padding: 10px 16px; color: #5c6f75; border-left: 2px solid #b28b49; background: #f5f7f6; }
-.archive-paper :deep(a) { color: #2e6f7c; text-decoration-color: #a9c3c8; text-underline-offset: 3px; }
+.archive-grid {display:grid;grid-template-columns:190px minmax(0,1fr) 320px;gap:18px;align-items:start;margin-top:24px;}
+.version-rail, .evidence-rail, .paper-column { min-width:0;background:#fff;border:1px solid var(--fs-edge); }
+.version-rail, .evidence-rail {position:sticky;top:82px;max-height:calc(100dvh - 104px);overflow:auto;}
+.rail-heading, .paper-toolbar{padding:18px 19px;border-bottom:1px solid var(--fs-edge); }
+.rail-heading h2,.paper-toolbar h2 {font:inherit; font-size:16px;font-weight:650;}
+.version-rail nav {padding:8px;}
+.version-ticket {width:100%;padding:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 8px;text-align:left;border:0;border-radius:7px;background:transparent;color:#50675d;cursor:pointer;}
+.version-ticket:hover {background:#f2f8f5;}
+.version-ticket.active {color:#154437;background:#e9f5ed;}
+.version-ticket span {font:600 15px var(--fs-mono);}
+.version-ticket b {justify-self:end;color:#146552;font-size:12px;}
+.version-ticket small {grid-column:1 / -1;font-size:13px;}
+.compare-select {display:block;margin:8px 12px;padding-top:12px;border-top:1px solid var(--fs-edge);}
+.compare-select span {display:block;margin-bottom:6px;color:#51655a;font-size:13px}
+.compare-select select {width:100%;min-height:36px;border:1px solid #bdcacc;background:#fff;color:#29434c;font-size:13px;border-radius:7px;}
+.compare-toggle {width:calc(100% - 24px);min-height:36px;margin:6px 12px 14px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;background:var(--fs-green);color:white;font-size:13px;}
+.compare-toggle:disabled {opacity:.45;cursor:not-allowed;}
+.paper-toolbar {display:flex;align-items:center;justify-content:space-between;}
+.diff-stats{display:flex;gap:8px;font:600 13px var(--fs-mono);}
+.diff-stats .removed {color:#a24c40;}.diff-stats .added {color:#287363;}
+.archive-paper {min-height:640px;color:#2c4148;}
+.archive-paper :deep(h1) {margin:0 0 22px;color:var(--fs-ink);font:inherit;font-size:25px;font-weight:650;border:0;padding:0;}
+.archive-paper :deep(h2) {margin:30px 0 13px;font:inherit;color:#163a2e;font-size:19px;font-weight:650;border:0;padding:0;}
+.archive-paper :deep(h3) {margin-top:26px;color:#285343;font-size:16px;font-weight:600;}
+.archive-paper :deep(p), .archive-paper :deep(li) {font-size:15px;line-height:1.9;}
+.archive-paper :deep(blockquote) {margin:12px 0;padding:0;border:none;background:none;}
+.archive-paper :deep(blockquote p){font-size:14px;color:#53695e;margin:6px 0;}
+.archive-paper :deep(a) {color:var(--fs-green);text-decoration-color:#a9c3c8;text-underline-offset:3px;}
+
 .diff-view { max-height: 76vh; overflow: auto; background: #fff; }
 .diff-head, .diff-row { display: grid; grid-template-columns: 1fr 1fr; }
 .diff-head { position: sticky; top: 0; z-index: 2; color: #dce8e7; background: #18313a; font: 700 10px ui-monospace, monospace; letter-spacing: .08em; }
@@ -474,24 +519,27 @@ onMounted(loadReportArchive);
 .diff-row pre { overflow-wrap: anywhere; color: #4b6067; font: 11px/1.55 ui-monospace, monospace; white-space: pre-wrap; }
 .diff-row.removed pre:first-child { background: #fff0ed; color: #914439; }.diff-row.removed pre:last-child { background: #fafafa; }
 .diff-row.added pre:last-child { background: #eaf6f2; color: #246756; }.diff-row.added pre:first-child { background: #fafafa; }
-.evidence-search { margin: 12px; padding: 0 10px; min-height: 36px; display: flex; align-items: center; gap: 7px; border: 1px solid #c3cfd1; background: white; }
-.evidence-search input { min-width: 0; width: 100%; border: 0; outline: 0; color: #314a52; font-size: 11px; }
-.source-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 12px 10px; }
-.source-filters button { padding: 4px 7px; border: 1px solid #c7d1d3; background: transparent; color: #687b81; font-size: 9px; cursor: pointer; }
-.source-filters button.active { border-color: #826d43; color: #6d572f; background: #f5eddf; }
-.evidence-list { margin: 0; padding: 0 12px 16px; list-style: none; }
-.evidence-list li { scroll-margin-top: 90px; margin-top: 8px; padding: 12px; background: #fff; border: 1px solid #d2dcde; border-top: 2px solid #6f9299; }
-.evidence-list li:target { outline: 2px solid rgba(178, 139, 73, .55); outline-offset: 2px; }
-.evidence-list li.invalid { border-top-color: #c15b49; }
-.evidence-id { display: flex; align-items: center; justify-content: space-between; }
-.evidence-id b { color: #8a6d38; font: 700 11px ui-monospace, monospace; }.evidence-id span { color: #648078; font: 700 8px ui-monospace, monospace; }
-.evidence-list > li > strong { display: block; margin-top: 9px; color: #243e47; font-size: 11px; }
-.evidence-list p { margin: 5px 0 10px; color: #607279; font-size: 11px; line-height: 1.55; }
-.evidence-list dl { margin: 0; padding-top: 7px; border-top: 1px solid #e0e6e7; }
-.evidence-list dl div { display: grid; grid-template-columns: 42px 1fr; gap: 6px; margin-top: 4px; font-size: 9px; }
-.evidence-list dt { color: #89979a; }.evidence-list dd { margin: 0; color: #4f646b; overflow-wrap: anywhere; }
-.evidence-list a { margin-top: 10px; display: inline-flex; align-items: center; gap: 5px; color: #346f7b; font-size: 9px; text-decoration: none; }
-.empty-evidence { padding: 24px; color: #7d8e92; font-size: 11px; text-align: center; }
+.evidence-search {margin:14px;padding:0 10px;min-height:38px;display:flex;align-items:center;gap:7px;border:1px solid #c3d3ca;border-radius:7px;background:white;}
+.evidence-search input {min-width:0;width:100%;border:0;outline:0;color:#314a52;font-size:14px;}
+.evidence-search input::placeholder {color:#636f67;}
+.source-filters {display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 13px;}
+.source-filters button {padding:5px 10px;border-radius:6px;background:#f4f7f5;color:#54675f;font-size:13px;cursor:pointer;}
+.source-filters button.active {color:#075442;background:#ddf2e9;}
+.evidence-list {margin:0;padding:0 14px 16px;list-style:none;}
+.evidence-list li {scroll-margin-top:90px;margin-top:9px;padding:13px;background:#fff;border:1px solid var(--fs-edge);border-radius:8px;}
+.evidence-list li:target {outline:2px solid #398373;}
+.evidence-list li.invalid {border-color:#c15b49;}
+.evidence-id {display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--fs-green);}
+.evidence-id b {font:600 13px var(--fs-mono);}
+.evidence-list > li > strong {display:block;margin-top:9px;color:#243e47;font-size:14px;}
+.evidence-list p {margin:5px 0 10px;color:#4b6258;font-size:13px;line-height:1.65;}
+.evidence-list dl {margin:0;padding-top:7px;border-top:1px solid #e0e6e7;}
+.evidence-list dl div {display:grid;grid-template-columns:36px 1fr;gap:6px;margin-top:4px;font-size:12px;}
+.evidence-list dt {color:#53665e;}.evidence-list dd {margin:0;color:#4f646b;overflow-wrap:anywhere;}
+.evidence-list a {margin-top:10px;display:inline-flex;align-items:center;gap:5px;color:var(--fs-green);font-size:13px;text-decoration:none;}
+.evidence-list a:hover{text-decoration:underline}
+.empty-evidence {padding:24px;color:#53665e;font-size:14px;text-align:center;}
+
 .state-panel { min-height: 70vh; display: grid; place-content: center; justify-items: center; color: #60757b; text-align: center; }
 .state-panel h1 { margin: 12px 0 4px; color: #243d46; font-family: ui-serif, Georgia, serif; }.state-panel p { max-width: 480px; }
 .state-panel.is-error svg { color: #b65343; }.primary-link { margin-top: 10px; padding: 9px 14px; color: white; background: #18313a; text-decoration: none; font-size: 12px; }
@@ -505,13 +553,29 @@ onMounted(loadReportArchive);
 @media (max-width: 820px) {
   .archive-header-inner { grid-template-columns: 1fr auto; padding: 0 14px; }.archive-brand { display: none; }
   .archive-main { padding: 18px 12px 42px; }.identity-strip { align-items: start; flex-direction: column; }
-  .identity-metrics { width: 100%; min-width: 0; }.identity-metrics div { padding: 0 10px; }
+  .identity-metrics { width: 100%; min-width: 0; }.identity-metrics div { padding: 0 8px; }.identity-metrics {grid-template-columns:1fr 1fr 1fr auto;}.identity-metrics dd{font-size:14px;}
   .section-kicker { align-items: start; flex-direction: column; }.section-kicker p { text-align: left; }
   .etf-ledger { grid-template-columns: 1fr 1fr; }.etf-ledger .benchmark { grid-column: 1 / -1; }
-  .debate-columns { grid-template-columns: 1fr; }.archive-grid { grid-template-columns: 1fr; }
+  .debate-columns { grid-template-columns: 1fr; }.archive-grid { grid-template-columns: minmax(0,1fr); }
   .version-rail, .evidence-rail { position: static; max-height: none; }.version-rail nav { display: flex; overflow-x: auto; }
   .version-ticket { min-width: 130px; }.evidence-list { grid-template-columns: 1fr; }
-  .archive-paper { padding: 24px 18px; }.diff-row pre { font-size: 9px; padding: 7px; }
+  .archive-paper { padding: 24px 18px; }.diff-row pre { font-size: 12px; padding: 7px; }
+}
+.archive-grid > * {min-width:0;border-radius:10px;}
+.archive-paper {background:#fff;padding:clamp(18px,3vw,40px);border-radius:0 0 10px 10px;}
+.archive-paper :deep(table){display:block;width:fit-content;max-width:100%;overflow:auto;box-shadow:none}
+.archive-paper :deep(th),.archive-paper :deep(td){white-space:nowrap;padding:10px 12px;}
+.archive-paper :deep(a[href^="#evidence-"]){padding:2px 4px;border-radius:4px;background:#e4f6ee;color:#0b6955;text-decoration:none;font-size:12px;margin-inline:2px;}
+.archive-paper summary{color:#0b6955;font-size:14px;font-weight:600;cursor:pointer;border-top:1px solid #dae5df;padding-top:17px;}
+.evidence-list li:focus{outline:2px solid #398373;background:#f4fdf8;}
+.evidence-search:focus-within{outline:2px solid #398373;}
+@media (max-width:820px){
+ .identity-strip{gap:20px}
+ .archive-grid{gap:14px;margin-top:17px}
+ .archive-paper :deep(h1){font-size:24px}
+ .paper-column{overflow-wrap:anywhere}
+ .version-rail:has(.version-ticket:only-child){display:none}
+ .evidence-list{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>

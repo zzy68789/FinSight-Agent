@@ -46,6 +46,10 @@ mybatis:
     jdbc-type-for-null: 'NULL'
 
 finsight:
+  # 仅在安装本机枚举分类器后开启，目录相对于后端启动位置。
+  filing-router:
+    enabled: false
+    directory: ../local-model
   auth:
     enabled: true
     token-secret: zzy-dev-local-secret-change-me-2026-long-enough

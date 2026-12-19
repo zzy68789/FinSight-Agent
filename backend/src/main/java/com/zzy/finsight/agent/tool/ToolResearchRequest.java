@@ -12,6 +12,7 @@ import java.time.LocalDate;
  * @param timeHorizon 观察区间。
  * @param researchDepth 研究深度。
  * @param searchMode 证据检索模式。
+ * @param filingYear 年报限定年度，可空。
  */
 public record ToolResearchRequest(
         String ticker,
@@ -19,7 +20,8 @@ public record ToolResearchRequest(
         LocalDate asOfDate,
         String timeHorizon,
         String researchDepth,
-        String searchMode
+        String searchMode,
+        Integer filingYear
 ) {
     public ToolResearchRequest {
         ticker = ticker == null ? "" : ticker;
@@ -33,7 +35,7 @@ public record ToolResearchRequest(
     /** 从可变 API DTO 提取工具所需字段，之后不再暴露原请求对象。 */
     public static ToolResearchRequest from(ResearchRunRequest request) {
         if (request == null) {
-            return new ToolResearchRequest("", "", LocalDate.now(), "", "standard", "hybrid");
+            return new ToolResearchRequest("", "", LocalDate.now(), "", "standard", "hybrid", null);
         }
         return new ToolResearchRequest(
                 request.getTicker(),
@@ -41,7 +43,8 @@ public record ToolResearchRequest(
                 request.getAsOfDate(),
                 request.getTimeHorizon(),
                 request.getResearchDepth(),
-                request.getSearchMode()
+                request.getSearchMode(),
+                request.getFilingYear()
         );
     }
 }

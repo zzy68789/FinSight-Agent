@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +60,62 @@ class AgentEventDeliveryModuleTest {
         assertThat(delivered).containsExactly(1L, 2L);
         module.publish(event(3L, "run_completed"));
         verify(sseService).done(any(SseEmitter.class));
+    }
+
+    @Test
+    void terminalAndDuplicatesWaitForMissingSequences() throws Exception {
+        AgentEventOutboxMapper mapper = mock(AgentEventOutboxMapper.class);
+        SseService sse = mock(SseService.class);
+        AgentEventStreamModule module = new AgentEventStreamModule(mapper, sse);
+        List<Long> delivered = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            delivered.add(((AgentEvent) call.getArgument(1)).sequence());
+            return null;
+        }).when(sse).sendAgentEvent(any(SseEmitter.class), any(AgentEvent.class));
+        when(mapper.findAfterSequence(11L, 4L)).thenReturn(List.of(event(5L, "tool_started")));
+        var client = module.subscribe(11L, 4L, false);
+        module.publish(event(8L, "run_completed"));
+        module.publish(event(7L, "review_completed"));
+        module.publish(event(7L, "review_completed"));
+        assertThat(delivered).containsExactly(5L);
+        verify(sse, never()).done(client);
+
+        // 已到达的后续消息不应推动游标，补齐 6 后才能结束。
+        when(mapper.findAfterSequence(11L, 5L)).thenReturn(List.of(
+                event(6L, "tool_completed"), event(7L, "review_completed"), event(8L, "run_completed")));
+        module.pollCommittedEvents();
+        module.publish(event(8L, "run_completed"));
+        assertThat(delivered).containsExactly(5L, 6L, 7L, 8L);
+        verify(sse).done(client);
+    }
+
+    @Test
+    void replayOfRetriedTaskDoesNotFinishAtEarlierStop() throws Exception {
+        AgentEventOutboxMapper mapper = mock(AgentEventOutboxMapper.class);
+        SseService sse = mock(SseService.class);
+        AgentEventStreamModule module = new AgentEventStreamModule(mapper, sse);
+        when(mapper.findAfterSequence(11L, 0L)).thenReturn(List.of(
+                event(1L, "run_created"), event(2L, "run_stopped"), event(3L, "run_created")));
+        var client = module.subscribe(11L, 0L, false);
+        verify(sse, never()).done(client);
+        var completed = event(4L, "run_completed");
+        module.publish(completed);
+        verify(sse).sendAgentEvent(client, completed);
+        verify(sse).done(client);
+    }
+
+    @Test
+    void queuedRetryKeepsSubscriptionOpenEvenBeforeNextAttemptHasAnEvent() throws Exception {
+        AgentEventOutboxMapper mapper = mock(AgentEventOutboxMapper.class);
+        SseService sse = mock(SseService.class);
+        AgentEventStreamModule module = new AgentEventStreamModule(mapper, sse);
+        when(mapper.findAfterSequence(11L, 1L)).thenReturn(List.of(event(2L, "run_stopped")));
+        when(mapper.hasLaterAttempt(11L, 2L)).thenReturn(true);
+        var client = module.subscribe(11L, 1L, false);
+        verify(sse, never()).done(client);
+        module.publish(event(3L, "run_created"));
+        module.publish(event(4L, "run_stopped"));
+        verify(sse).done(client);
     }
 
     @Test

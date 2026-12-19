@@ -41,6 +41,9 @@ public interface AgentEventOutboxMapper {
 
     List<AgentEvent> findByTaskId(@Param("taskId") long taskId);
 
+    /** 停止事件到达时复核是否已启动后续尝试，防止上一轮停止事件关闭新订阅。 */
+    boolean hasLaterAttempt(@Param("taskId") long taskId, @Param("sequence") long sequence);
+
     List<AgentEvent> findAfterSequence(
             @Param("taskId") long taskId,
             @Param("afterSequence") long afterSequence

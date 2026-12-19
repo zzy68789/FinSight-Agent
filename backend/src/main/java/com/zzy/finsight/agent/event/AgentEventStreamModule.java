@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -34,7 +33,11 @@ public class AgentEventStreamModule {
     public SseEmitter subscribe(long taskId, long afterSequence, boolean terminal) {
         SseEmitter emitter = new SseEmitter(0L);
         Subscription subscription = new Subscription(taskId, Math.max(0L, afterSequence), emitter);
-        subscriptions.computeIfAbsent(taskId, ignored -> new CopyOnWriteArrayList<>()).add(subscription);
+        subscriptions.compute(taskId, (id, current) -> {
+            var group = current == null ? new CopyOnWriteArrayList<Subscription>() : current;
+            group.add(subscription);
+            return group;
+        });
         emitter.onCompletion(subscription::remove);
         emitter.onTimeout(subscription::remove);
         emitter.onError(ignored -> subscription.remove());
@@ -52,9 +55,8 @@ public class AgentEventStreamModule {
         if (event == null) {
             return;
         }
-        boolean terminal = isTerminal(event);
-        List<Subscription> current = subscriptions.getOrDefault(event.taskId(), new CopyOnWriteArrayList<>());
-        current.forEach(subscription -> subscription.offer(event, terminal));
+        List<Subscription> current = subscriptions.get(event.taskId());
+        if (current != null) current.forEach(subscription -> subscription.offer(event));
     }
 
     /**
@@ -84,7 +86,6 @@ public class AgentEventStreamModule {
         private final TreeMap<Long, AgentEvent> buffered = new TreeMap<>();
         private long lastSequence;
         private boolean replaying = true;
-        private boolean terminalPending;
         private boolean closed;
 
         private Subscription(long taskId, long afterSequence, SseEmitter emitter) {
@@ -93,37 +94,41 @@ public class AgentEventStreamModule {
             this.emitter = emitter;
         }
 
+        /** 历史查询与实时投递共用序号缓冲，优先采用已提交的历史事件。 */
         private synchronized void replay(List<AgentEvent> history, boolean terminal) {
-            List<AgentEvent> ordered = new ArrayList<>(history == null ? List.of() : history);
-            ordered.sort(java.util.Comparator.comparingLong(AgentEvent::sequence));
-            for (AgentEvent event : ordered) {
-                deliver(event);
-                terminalPending = terminalPending || isTerminal(event);
+            if (closed) return;
+            if (history != null) {
+                for (AgentEvent event : history) {
+                    if (event.sequence() > lastSequence) buffered.put(event.sequence(), event);
+                }
             }
-            for (AgentEvent event : buffered.values()) {
-                deliver(event);
-                terminalPending = terminalPending || isTerminal(event);
-            }
-            buffered.clear();
             replaying = false;
-            terminalPending = terminalPending || terminal;
-            if (terminalPending) {
-                finish();
-            }
+            flushContiguous(terminal);
         }
 
-        private synchronized void offer(AgentEvent event, boolean terminal) {
-            if (closed || event.sequence() <= lastSequence) {
-                return;
+        /** 只接受游标之后的事件，重复或提前到达的消息不影响游标。 */
+        private synchronized void offer(AgentEvent event) {
+            if (closed || event.sequence() <= lastSequence) return;
+            buffered.putIfAbsent(event.sequence(), event);
+            if (!replaying) flushContiguous(false);
+        }
+
+        /** 仅发送连续前缀。缺口由定时查询补回，结束信号不能越过缺口或后续重试。 */
+        private void flushContiguous(boolean terminal) {
+            AgentEvent latest = null;
+            while (!closed && buffered.containsKey(lastSequence + 1)) {
+                latest = buffered.remove(lastSequence + 1);
+                deliver(latest);
             }
-            if (replaying) {
-                buffered.putIfAbsent(event.sequence(), event);
-                terminalPending = terminalPending || terminal;
-                return;
-            }
-            deliver(event);
-            if (terminal) {
+            if (closed || !buffered.isEmpty()) return;
+            if (!terminal && (latest == null || !isTerminal(latest))) return;
+            try {
+                if (latest != null && "run_stopped".equals(latest.type())
+                        && mapper.hasLaterAttempt(taskId, lastSequence)) return;
                 finish();
+            } catch (RuntimeException exception) {
+                // 不确定是否为最后一次停止时关闭本次订阅，由客户端按序号重连。
+                fail(exception);
             }
         }
 
@@ -161,15 +166,14 @@ public class AgentEventStreamModule {
             emitter.completeWithError(throwable);
         }
 
-        private void remove() {
-            CopyOnWriteArrayList<Subscription> current = subscriptions.get(taskId);
-            if (current == null) {
-                return;
-            }
-            current.remove(this);
-            if (current.isEmpty()) {
-                subscriptions.remove(taskId, current);
-            }
+        /** 同一任务的订阅增删按键串行，避免移除旧连接时丢掉并发的新连接。 */
+        private synchronized void remove() {
+            closed = true;
+            buffered.clear();
+            subscriptions.computeIfPresent(taskId, (id, current) -> {
+                current.remove(this);
+                return current.isEmpty() ? null : current;
+            });
         }
 
         private synchronized long lastSequence() {

@@ -1,0 +1,26 @@
+[
+  {
+    "ticker": "603288", "company": "海天味业", "year": 2025, "unit": "元",
+    "sha256": "2c7fba45257decc8edc4a0d8462c51accf146593f8c6097b26ed5ad52cf4115e",
+    "profitLabel": "归属于上市公司股东的净利润",
+    "rows": {
+      "revenue": { "page": 8, "current": "28873380466.76", "prior": "26904508894.01" },
+      "profit": { "page": 8, "current": "7038465194.15", "prior": "6343626494.69" },
+      "cash": { "page": 8, "current": "7745950953.79", "prior": "6840201569.11" }
+    },
+    "originalPrior": {
+      "revenue": "26900977516.70", "profit": "6344125969.00", "cash": "6843710887.07"
+    }
+  },
+  {
+    "ticker": "603288", "company": "海天味业", "year": 2024, "unit": "元",
+    "sha256": "5a97b13534438f5e85249752ef492fbd9e23af73e67845e47bad1ab7d92e20ee",
+    "profitLabel": "归属于上市公司股东的净利润",
+    "rows": {
+      "revenue": { "page": 7, "current": "26900977516.70", "prior": "24559312356.59" },
+      "profit": { "page": 7, "current": "6344125969.00", "prior": "5626626091.97" },
+      "cash": { "page": 7, "current": "6843710887.07", "prior": "7355650997.74" }
+    },
+    "originalPrior": {}
+  }
+]

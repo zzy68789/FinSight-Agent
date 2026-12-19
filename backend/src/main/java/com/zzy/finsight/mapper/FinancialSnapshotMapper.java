@@ -1,5 +1,6 @@
 package com.zzy.finsight.mapper;
 
+import com.zzy.finsight.domain.ResearchNotFoundException;
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.domain.stock.FinancialMetricResult;
 import com.zzy.finsight.domain.stock.FinancialSnapshot;
@@ -178,13 +179,23 @@ public interface FinancialSnapshotMapper {
             @Param("taskId") long taskId
     );
 
+    /** 仅允许使用当前用户拥有且未删除的正式报告对应的冻结年报。 */
+    Optional<PersistedFinancialSnapshot> findFrozenFiling(
+            @Param("ownerId") long ownerId,
+            @Param("taskId") long taskId
+    );
+
     List<FinancialMetricResult> findMetrics(@Param("taskId") long taskId);
 
+    /** 写入时再次校验任务归属。自己的失败任务即使尚未形成快照也可以反馈。 */
     default void saveFeedback(long ownerId, long taskId, StockBadCaseFeedbackRequest request) {
         String replaySnapshot = findReplay(ownerId, taskId)
                 .map(StockReportReplayResponse::snapshotJson)
                 .orElse("{}");
-        insertFeedback(ownerId, taskId, request.getFeedbackType(), request.getDetail(), replaySnapshot, LocalDateTime.now());
+        if (insertFeedback(ownerId, taskId, request.getFeedbackType(), request.getDetail(),
+                replaySnapshot, LocalDateTime.now()) != 1) {
+            throw new ResearchNotFoundException("未找到可反馈的研究任务");
+        }
     }
 
     int insertFeedback(

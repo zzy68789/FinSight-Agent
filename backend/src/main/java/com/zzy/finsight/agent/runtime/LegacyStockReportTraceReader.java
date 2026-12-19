@@ -1,5 +1,7 @@
 package com.zzy.finsight.agent.runtime;
 
+import com.zzy.finsight.domain.ResearchNotFoundException;
+
 import com.zzy.finsight.domain.stock.FinancialEvidenceItem;
 import com.zzy.finsight.domain.stock.FinancialSnapshot;
 import com.zzy.finsight.domain.stock.PersistedFinancialSnapshot;
@@ -51,7 +53,7 @@ public class LegacyStockReportTraceReader {
     /** 查询当前用户可访问的投研任务追踪详情。 */
     public StockReportTraceResponse get(long ownerId, long taskId) {
         TaskExecutionRecord task = taskMapper.findExecution(ownerId, taskId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到股票报告任务"));
+                .orElseThrow(() -> new ResearchNotFoundException("未找到股票报告任务"));
         Optional<PersistedFinancialSnapshot> persisted = snapshotMapper.findSnapshot(ownerId, taskId);
         Optional<ReportRecord> report = reportMapper.findReportByTask(ownerId, taskId);
         List<AgentStepLogRecord> logs = stepLogMapper.findByTaskId(taskId);
