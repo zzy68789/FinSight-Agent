@@ -1,0 +1,19 @@
+# 可选的小型单实例配置，保留 InnoDB 和 binlog 持久化。关闭 performance_schema 会失去对应诊断指标。
+# 只运行一个 Go 副本；扩容时需要同时检查连接池总和与数据库连接上限。
+services:
+  mysql:
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --max-connections=32
+      - --table-open-cache=512
+      - --table-definition-cache=400
+      - --binlog-expire-logs-seconds=259200
+  api:
+    environment:
+      FINSIGHT_WORKERS: "2"
+      GOMAXPROCS: "2"
+      GOMEMLIMIT: 128MiB

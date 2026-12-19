@@ -1,0 +1,13 @@
+finsight-go-api-1 rss_kib 11756 current_B 3391488 peak_B 6168576
+finsight-go-mysql-1 rss_kib 159724 current_B 137539584 peak_B 149417984
+{"phase":"verify","success":600,"concurrency":6,"elapsed_ms":350.62,"rps":1711.25,"p50_ms":2.88,"p95_ms":7.9}
+{"phase":"report","success":16,"concurrency":1,"elapsed_ms":956.63,"rps":16.73,"p50_ms":47.99,"p95_ms":110.5}
+finsight-go-api-1 rss_kib 16492 current_B 8015872 peak_B 9404416
+finsight-go-mysql-1 rss_kib 166772 current_B 152952832 peak_B 153522176
+{"phase":"first_pdf","success":1,"concurrency":1,"elapsed_ms":270.15,"rps":3.7,"p50_ms":270.11,"p95_ms":270.11}
+{"phase":"repeat_pdf","success":3,"concurrency":1,"elapsed_ms":657.41,"rps":4.56,"p50_ms":215.56,"p95_ms":241.73}
+finsight-go-api-1 rss_kib 20324 current_B 14241792 peak_B 67358720
+finsight-go-mysql-1 rss_kib 166992 current_B 153194496 peak_B 153956352
+{"phase":"concurrent","total":24,"concurrency":4,"success":24,"deadlock":0,"other":0}
+finsight-go-api-1 rss_kib 17360 current_B 11149312 peak_B 67358720
+finsight-go-mysql-1 rss_kib 171928 current_B 171044864 peak_B 171745280

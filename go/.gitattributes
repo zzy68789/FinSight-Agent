@@ -1,0 +1,7 @@
+# 保证迁移校验值和 Linux 脚本跨平台一致。
+*.sql text eol=lf
+*.sh text eol=lf
+*.go text eol=lf
+*.mjs text eol=lf
+*.ndjson text eol=lf
+*.png binary

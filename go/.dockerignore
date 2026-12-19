@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+**/*.env*
+**/*.local
+**/*.log
+**/*.db*
+**/.DS_Store
+**/.git

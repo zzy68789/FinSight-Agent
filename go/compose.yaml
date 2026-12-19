@@ -1,0 +1,61 @@
+name: finsight-go
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=60
+      - --binlog-expire-logs-seconds=259200
+    environment:
+      MYSQL_DATABASE: finsight_go
+      MYSQL_USER: finsight_go
+      MYSQL_PASSWORD: ${FINSIGHT_DB_PASSWORD:?请运行 sh scripts/init-env.sh}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请运行 sh scripts/init-env.sh}
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h127.0.0.1 -u\"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null"]
+      start_period: 50s
+      interval: 8s
+      timeout: 4s
+      retries: 12
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+  api:
+    build:
+      context: .
+      target: ${FINSIGHT_TARGET:-api}
+    image: finsight-local:${FINSIGHT_TARGET:-api}
+    pull_policy: never
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      FINSIGHT_DB_ADDR: mysql:3306
+      FINSIGHT_DB_NAME: finsight_go
+      FINSIGHT_DB_USER: finsight_go
+      FINSIGHT_DB_PASSWORD: ${FINSIGHT_DB_PASSWORD:?请运行 sh scripts/init-env.sh}
+      FINSIGHT_WORKERS: ${FINSIGHT_WORKERS:-2}
+      FINSIGHT_REGISTRATION: ${FINSIGHT_REGISTRATION:-false}
+      FINSIGHT_MODEL_URL: ${FINSIGHT_MODEL_URL:-}
+      FINSIGHT_MODEL_NAME: ${FINSIGHT_MODEL_NAME:-}
+      API_KEY: ${FINSIGHT_MODEL_KEY:-}
+      TUSHARE_API_KEY: ${FINSIGHT_TUSHARE_KEY:-}
+      TAVILY_API_KEY: ${FINSIGHT_TAVILY_KEY:-}
+    ports:
+      - "127.0.0.1:${FINSIGHT_PORT:-8080}:8080"
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  mysql-data:

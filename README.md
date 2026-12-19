@@ -4,6 +4,26 @@
 
 从粘贴一段话开始。FinSight 标出金额、单位、期间与同比方向的差异。点数字可查计算过程和 PDF 原页。两份年报若对同一个历史年度采用不同口径，工作台并排列出原报数、比较列与同比差异。需要留档时，用户可以运行带证据的研究任务，复核报告副本，导出 Word、PDF 或 Markdown。
 
+## 选择版本
+
+| 版本 | 代码与启动说明 | 适用场景 |
+| --- | --- | --- |
+| **Go + TypeScript + React** | [go/](go/README.md) · [单机部署](go/docs/deploy.md) · [五轮实测与原始数据](go/docs/benchmark.md) | 新部署可单独上线 Go 和 MySQL，按需内嵌 React 或将静态站点分开托管 |
+| **Java + Vue** | [backend/](backend) · [frontend/](frontend) · [启动步骤](#本机启动) | 原始实现，保留 Spring Boot、Flyway、分层模型及可选检索依赖 |
+
+两版使用独立数据库和账号，不自动迁移历史数据。首次在新机器上运行 Go 后端与 MySQL，可执行下列命令。要同时看到工作台，在启动前把 `go/.env` 的 `FINSIGHT_TARGET` 改为 `site`。默认关闭公开注册，见[创建账号](go/README.md#三种运行方式)。
+
+```sh
+cd go
+sh scripts/init-env.sh
+docker compose up -d --build --wait
+curl -fsS http://127.0.0.1:8080/readyz
+```
+
+## Java 与 Vue 版
+
+以下截图、命令、配置和接口说明对应原 Java 与 Vue 版。Go 的启动、功能边界和验证命令单独维护在 [Go 版说明](go/README.md)。
+
 ![核验练习文本，给出两处差异、三项一致和利润拆解](docs/images/verification.png)
 
 Java 17 · Spring Boot 3.4.3 · MyBatis · MySQL 8.4 · Vue 3 · PDFBox · 可选本地 Qwen3。当前研究内核是单个有预算和工具白名单的 Research Agent。仓库仍保留 A 股及 ETF 的研究、用户隔离知识库和后台管理能力。
